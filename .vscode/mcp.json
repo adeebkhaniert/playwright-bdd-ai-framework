@@ -1,0 +1,9 @@
+{
+  "servers": {
+    "api-docs": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${workspaceFolder}/agents/mcp/server.ts"]
+    }
+  }
+}

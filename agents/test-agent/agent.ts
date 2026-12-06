@@ -1,0 +1,234 @@
+// npm run agent -- "GET /pet/findByTags" "DELETE /pet/{petId}"
+// An AI agent that adds BDD tests for the endpoints you name. It reads the framework, writes a .feature file
+// (and new steps only if it really needs them), runs it, reads the failures and fixes its own mistakes, in a loop.
+// It may read and run things alone. Before anything is written, or any request that changes data, it must ask you.
+import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync } from "node:fs";
+import { execSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join, dirname, relative } from "node:path";
+import { createInterface } from "node:readline/promises";
+import { ROOT, settings } from "../../framework.config.ts";
+import { loadSpec } from "../../src/utils/swagger.ts";
+import { makeCards } from "../rag/cards.ts";
+import { toolChat, hasAi, type Tool, type ToolResult } from "../ai/index.ts";
+import { stepsAsText } from "./steps-catalog.ts";
+
+const MAX_STEPS = 30;                                   // a hard stop, so the agent can never run forever
+
+// ---------------------------------------------------------------- 1. Can we start?
+if (!hasAi()) { console.log("No AI set up. Add AI_PROVIDER and AI_API_KEY to your .env file (see .env.example)."); process.exit(1); }
+const endpoints = process.argv.slice(2);
+if (endpoints.length === 0) { console.log('Name the endpoints to test, e.g.  npm run agent -- "GET /pet/findByTags"'); process.exit(1); }
+
+// The task: the cards for the endpoints we want tested, made from your Swagger file.
+const allCards = makeCards(await loadSpec(settings.spec, settings.specHeader));
+const cards = allCards.filter((c) => endpoints.includes(c.endpoint));
+if (cards.length !== endpoints.length) {
+  const missing = endpoints.filter((e) => !allCards.some((c) => c.endpoint === e));
+  console.log(`No card for: ${missing.join(", ")}. Check the spelling, e.g. "GET /pet/findByTags".`);
+  process.exit(1);
+}
+
+// ---------------------------------------------------------------- 2. The tools
+// The AI only sees the name, the description and what to send. The code in runTool decides what really happens.
+const tools: Tool[] = [
+  { name: "list_steps", description: "List every step sentence the framework already has, grouped by file.",
+    parameters: { type: "object", properties: {} } },
+  { name: "list_files", description: "List the project's files in one folder, e.g. features, steps, test-data.",
+    parameters: { type: "object", properties: { folder: { type: "string" } }, required: ["folder"] } },
+  { name: "read_file", description: "Read a file of the project.",
+    parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] } },
+  { name: "run_feature", description: "Run one feature file and get the results. path is inside features/, e.g. pet/pet-search.feature.",
+    parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] } },
+  { name: "send_request", description: "Send one request to the API under test, to check something by hand. path is relative, e.g. pet/123.",
+    parameters: { type: "object", properties: { method: { type: "string" }, path: { type: "string" }, body: { type: "string", description: "JSON, optional" } }, required: ["method", "path"] } },
+  { name: "write_file", description: "Create or replace a file: a .feature in features/, a domain step file steps/<area>.steps.ts, a data file in test-data/, or bugs.md. Send the whole file.",
+    parameters: { type: "object", properties: { path: { type: "string" }, content: { type: "string" }, reason: { type: "string" } }, required: ["path", "content", "reason"] } },
+  { name: "finish", description: "Stop, with a short report for the human.",
+    parameters: { type: "object", properties: { report: { type: "string" } }, required: ["report"] } },
+];
+
+// ---------------------------------------------------------------- 3. The rules of the job
+const system = `You are a careful test automation engineer in a Playwright + Cucumber (BDD) project. Your job: add API tests for the endpoints below.
+How the project works:
+- Tests are .feature files in features/<area>/. Each step sentence is code in steps/. steps/common/ works on any API;
+  steps/<area>.steps.ts has business steps for one area. src/ holds the API clients, data readers and helpers.
+- First call list_steps, and read one or two features in the same area and bugs.md. Copy their style.
+- Write ONE new feature file in features/<area>/. Use the steps that already exist. Only if a step is really missing,
+  add it to the area's step file (read it first and send the whole file). Never change src/, steps/common/ or the config.
+- Only expect status codes and fields that are written on a card. The server is shared: use {random} or {randomId} for new data,
+  and clean up everything you create (the "afterwards, clean up with ..." step, or steps that clean up by themselves).
+- Run your feature. For every failure, answer three questions: Is the expectation on the card? Is the test data right?
+  Does it fail the same way by hand (send_request)?
+- If your test is wrong, fix the test. If the API is wrong, add the bug to bugs.md in the same format as the bugs there,
+  and tag the scenario @fail @bug-N with a comment line above it, like the features that are already there.
+  If the card is unclear, don't guess: say so in your report.
+- Never change an expectation just to make a test pass.
+- When every scenario passes or is tagged as a known bug, call finish with a short report.
+
+Endpoint cards:
+${cards.map((c) => c.text).join("\n\n")}`;
+
+// ---------------------------------------------------------------- 4. What each tool really does, and who decides
+// The agent needs a human to approve its changes. In CI, or with no terminal, there is nobody to say yes, so it doesn't start.
+if (!process.stdin.isTTY || settings.ci) {
+  console.log("The test agent needs a human to approve what it writes. Run it in a terminal on your computer, not in CI.");
+  process.exit(1);
+}
+const terminal = createInterface({ input: process.stdin, output: process.stdout });
+
+const log = { saved: [] as string[], runs: [] as string[], requests: [] as string[], allowed: [] as string[], refused: [] as string[] };
+
+async function askHuman(question: string): Promise<string | null> {
+  const answer = (await terminal.question(`\n  ✋ ${question}\n     Allow? (y / n / n and a reason) > `)).trim();
+  if (answer.toLowerCase() === "y") { log.allowed.push(question); return null; }        // null means: allowed
+  log.refused.push(question);
+  return answer.replace(/^n\s*/i, "") || "The human said no.";                           // anything else: not allowed, and why
+}
+
+// What a file write would change: the whole file if it's new, or only the changed lines (a "diff") if it exists.
+function preview(file: string, content: string): string {
+  if (!existsSync(file)) return content.split("\n").map((l, i) => `     ${String(i + 1).padStart(3)} | ${l}`).join("\n");
+  const proposed = join(tmpdir(), "agent-proposed");
+  writeFileSync(proposed, content);
+  try {
+    execSync(`git diff --no-index --no-color -U1 "${file}" "${proposed}"`, { encoding: "utf8" });
+    return "     (no changes)";
+  } catch (e: any) {
+    return String(e.stdout).split("\n").slice(4).map((l) => "     " + l).join("\n");   // git diff exits with 1 when files differ
+  }
+}
+
+const SKIP = new Set(["node_modules", ".git", ".features-gen", "reports", "test-results", "data"]);
+const safe = (path: string) => !path.includes("..") && !/(^|\/)\.env/.test(path) && /^[\w\-./]*$/.test(path) && !path.startsWith("/");
+
+function canWrite(path: string): boolean {
+  if (path === "bugs.md") return true;
+  if (/^features\/[\w\-/]+\.feature$/.test(path)) return true;
+  if (/^steps\/[\w\-]+\.steps\.ts$/.test(path)) return true;                 // a domain step file, not steps/common/
+  if (/^test-data\/(?!environments\/)[\w\-/]+\.(json|csv)$/.test(path)) return true;
+  return false;
+}
+
+const readFiles = new Set<string>();                    // the files the agent has seen in this run
+
+function listFiles(folder: string): string {
+  const out: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
+      if (SKIP.has(entry.name) || entry.name.startsWith(".env")) continue;
+      const path = dir ? `${dir}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) walk(path); else out.push(path);
+    }
+  };
+  walk(folder.replace(/\/+$/, ""));
+  return out.join("\n") || "(empty)";
+}
+
+async function runTool(name: string, args: Record<string, any>): Promise<string> {
+  const path = String(args.path ?? args.folder ?? "").replace(/^\.\//, "");
+  if (["list_files", "read_file", "run_feature", "write_file"].includes(name) && !safe(path)) {
+    return "Not allowed: that path is outside what you may touch.";
+  }
+
+  if (name === "list_steps") return stepsAsText();
+
+  if (name === "list_files") {
+    if (!existsSync(join(ROOT, path))) return `No folder called ${path}.`;
+    return listFiles(path);
+  }
+
+  if (name === "read_file") {
+    if (!existsSync(join(ROOT, path))) return `No file called ${path}.`;
+    readFiles.add(path);
+    return readFileSync(join(ROOT, path), "utf8");
+  }
+
+  if (name === "run_feature") {
+    const feature = path.replace(/^features\//, "");
+    if (!feature.endsWith(".feature") || !existsSync(join(ROOT, "features", feature))) return `No feature called features/${feature}.`;
+    let output: string;
+    try {
+      output = execSync(`npx bddgen && npx playwright test "${feature}" --reporter=list`, { cwd: ROOT, encoding: "utf8", stdio: "pipe" });
+    } catch (e: any) {
+      output = `${e.stdout ?? ""}${e.stderr ?? ""}`;                         // failing tests: the output is still what we want
+    }
+    const counts = output.match(/^\s*\d+ (passed|failed|flaky|skipped|did not run).*$/gm)?.map((l) => l.trim()).join(", ");
+    log.runs.push(`features/${feature}: ${counts || "did not run (see the output)"}`);
+    return output.slice(-6000);
+  }
+
+  if (name === "send_request") {
+    if (String(args.path).includes("://")) return "Not allowed: only the API under test.";
+    const method = String(args.method).toUpperCase();
+    if (method !== "GET") {                                                   // anything that changes data: ask first
+      const no = await askHuman(`send ${method} ${args.path} ${args.body ?? ""}`.trim());
+      if (no) return `Not allowed. The human said: ${no}`;
+    }
+    const res = await fetch(settings.baseURL + String(args.path).replace(/^\/+/, ""), {
+      method, body: args.body,
+      headers: { ...settings.headers, ...(args.body ? { "Content-Type": "application/json" } : {}) },
+    });
+    log.requests.push(`${method} ${args.path} → ${res.status}`);
+    return `HTTP ${res.status}\n${(await res.text()).slice(0, 2000)}`;
+  }
+
+  if (name === "write_file") {
+    if (!canWrite(path)) return "Not allowed: you may write features/**/*.feature, steps/<area>.steps.ts, test-data/ (json or csv) and bugs.md.";
+    const file = join(ROOT, path);
+    if (existsSync(file) && !readFiles.has(path)) {                          // it can't keep what it never read
+      return `Not allowed: ${path} already exists and you haven't read it. Read it first, then send the whole file.`;
+    }
+    console.log(preview(file, String(args.content)));                        // you can't approve what you haven't read
+    const no = await askHuman(`write ${path}: ${args.reason}`);
+    if (no) return `Not allowed. The human said: ${no}`;
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, String(args.content));
+    readFiles.add(path);                                                      // it wrote it, so it knows what's in it
+    log.saved.push(path);
+    return `Saved ${path}.`;
+  }
+  return `There is no tool called ${name}.`;
+}
+
+// ---------------------------------------------------------------- 5. What really happened
+// Printed by the code, not by the AI: the AI's report can say "I added the tests" when it didn't (episode 6).
+function whatReallyHappened(how: string) {
+  const list = (items: string[]) => (items.length ? items.map((i) => `   - ${i}`).join("\n") : "   (none)");
+  console.log(`\n================ What really happened (${how}) ================
+Files saved:\n${list(log.saved)}
+Test runs:\n${list(log.runs)}
+Requests sent by hand:\n${list(log.requests)}
+You allowed:\n${list(log.allowed)}
+You refused:\n${list(log.refused)}`);
+}
+
+// ---------------------------------------------------------------- 6. The loop
+// Ask the AI, do what it asks (if allowed), give it the results, repeat.
+console.log(`Agent started for ${endpoints.join(", ")} (${relative(process.cwd(), ROOT) || "this project"}).`);
+const chat = toolChat(system, tools);
+let turn = await chat.send({ text: "Start." });
+for (let step = 1; step <= MAX_STEPS; step++) {
+  if (turn.text) console.log(`\nAI: ${turn.text}`);
+  if (turn.calls.length === 0) { turn = await chat.send({ text: "Continue. Use a tool, or call finish." }); continue; }
+
+  const results: ToolResult[] = [];
+  for (const call of turn.calls) {
+    if (call.name === "finish") {
+      console.log(`\n[step ${step}] finish\n\nAI report:\n${call.args.report}`);
+      whatReallyHappened("finished");
+      terminal.close();
+      process.exit(0);
+    }
+    const shown = call.name === "write_file" ? call.args.path : JSON.stringify(call.args);
+    console.log(`\n[step ${step}] ${call.name} ${shown}`);
+    const result = await runTool(call.name, call.args);
+    console.log("   " + result.split("\n").filter((l) => l.trim()).slice(-3).join("\n   "));   // the last lines, so we can follow along
+    results.push({ id: call.id, name: call.name, result });
+  }
+  turn = await chat.send({ results });                                        // the tools' answers go back to the AI
+}
+console.log(`\nStopped after ${MAX_STEPS} steps without finishing.`);
+whatReallyHappened("stopped");
+terminal.close();
+process.exit(1);

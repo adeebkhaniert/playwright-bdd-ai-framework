@@ -1,0 +1,4 @@
+{
+  "baseURL": "https://your-api.example.com/api/",
+  "headers": { "Accept": "application/json" }
+}

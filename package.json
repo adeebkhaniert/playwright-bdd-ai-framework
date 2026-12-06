@@ -1,0 +1,39 @@
+{
+  "name": "playwright-bdd-ai-framework",
+  "version": "1.0.0",
+  "description": "A plug-and-play API test framework: Playwright + BDD (Gherkin), data-driven tests from Excel/CSV/JSON, and AI agents (API docs chatbot, test-writing agent, CI triage).",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "bddgen && playwright test",
+    "test:smoke": "bddgen && playwright test --grep @smoke",
+    "test:pet": "bddgen && playwright test --grep @pet",
+    "test:store": "bddgen && playwright test --grep @store",
+    "test:user": "bddgen && playwright test --grep @user",
+    "report": "playwright show-report reports/html",
+    "steps": "node agents/test-agent/list-steps.ts",
+    "setup": "node agents/rag/setup.ts",
+    "ask": "node agents/chatbot/ask.ts",
+    "chat": "node agents/chatbot/chat.ts",
+    "check": "node agents/chatbot/check.ts",
+    "mcp": "node agents/mcp/server.ts",
+    "agent": "node agents/test-agent/agent.ts",
+    "triage": "node agents/triage/triage.ts",
+    "summary": "node pipeline/summary.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^22.20.7",
+    "playwright-bdd": "^9.2.1"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "ajv": "^8.20.0",
+    "read-excel-file": "^9.3.24",
+    "yaml": "^2.9.1"
+  }
+}

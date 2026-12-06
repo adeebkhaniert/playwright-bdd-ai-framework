@@ -1,0 +1,204 @@
+# Playwright BDD + AI test framework (API)
+
+A ready-to-use API test framework: **Playwright + Cucumber (Gherkin)**, with reusable steps, data-driven tests from
+Excel / CSV / JSON, a CI pipeline, and optional AI helpers (an API-docs chatbot, an MCP server, a test-writing agent
+and a CI triage note). It is organised the way real QA teams organise their test code: one layer per job,
+so you change one place when something changes.
+
+It tests the public [Swagger Petstore](https://petstore3.swagger.io) as an example. Point it at your own API in a few minutes.
+
+> UI tests are not part of this framework. They'll come in a separate series.
+
+---
+
+## Quick start
+
+You need **Node.js 22.18 or newer**.
+
+```bash
+npm ci
+cp .env.example .env      # the tests run without changing anything in it
+npm test                  # bddgen turns the .feature files into tests, then Playwright runs them
+npm run report            # open the HTML report
+```
+
+`npm test` runs every scenario. The known Petstore bugs are tagged `@fail`, so they count as passing *while the bug
+is still there* (see [bugs.md](bugs.md)). Other ways to run:
+
+```bash
+npm run test:smoke                            # only @smoke
+npm run test:pet                              # only @pet (also test:store, test:user)
+npx bddgen && npx playwright test --grep "@data-driven"
+npx bddgen && npx playwright test --grep-invert "@fail"    # everything except the known bugs
+```
+
+---
+
+## The folders
+
+```
+playwright-bdd-ai-framework/
+├── features/            WHAT we test, in plain English (Gherkin). One folder per area of the API.
+│   ├── pet/ store/ user/
+│   └── examples/        scenarios that use only the common steps: copy them for your API
+├── steps/               HOW each sentence runs
+│   ├── common/          plug-and-play steps that work on ANY REST API (request, response, data)
+│   └── pet.steps.ts …   business steps for one area ("Given a new pet named Rex")
+├── src/                 the reusable code the steps call
+│   ├── api/             one client per area. The only place that knows paths like "store/order/{id}"
+│   ├── builders/        valid test objects with safe defaults: newPet({ status: "sold" })
+│   ├── data/            readers for Excel, CSV and JSON test data
+│   ├── fixtures/        what each scenario gets: the clients, its memory (ctx), and automatic cleanup
+│   ├── hooks/           what happens around every scenario (extra report details on failure)
+│   └── utils/           placeholders, random data, JSON paths, schema checks, request logging
+├── test-data/           data, not code
+│   ├── environments/    one file per environment: petstore.json, dev.json, staging.json …
+│   ├── bodies/          JSON request bodies
+│   └── *.xlsx *.csv     data-driven cases, one row per case
+├── agents/              the AI helpers (optional: the tests never need them)
+│   ├── ai/              one switch for Gemini, OpenAI, Azure OpenAI, Ollama or Claude
+│   ├── rag/             turns your Swagger file into "cards" and a search index
+│   ├── chatbot/         ask questions about your API, answered only from the cards
+│   ├── mcp/             gives Copilot, Claude Code or Cursor a "search the API docs" tool
+│   ├── test-agent/      an agent that writes and runs new scenarios, and asks you before it writes
+│   └── triage/          after a failed CI run: a short note, "our test or the API?"
+├── pipeline/            the CI summary script and notes
+├── .github/workflows/   the GitHub Actions pipeline
+├── docs/                how-to guides
+├── bugs.md              the bugs the tests found, each linked to a @fail @bug-N scenario
+├── framework.config.ts  every setting, read once from .env and test-data/environments
+└── playwright.config.ts where the features are, reports, retries
+```
+
+### How one step runs
+
+```
+features/pet/pet.feature        When I change the pet's status to "sold"
+        ↓
+steps/pet.steps.ts              When("I change the pet's status to {string}", ...)   ← short: calls a client
+        ↓
+src/api/pet-client.ts           pets.update(pet)                                      ← knows the path: PUT pet
+        ↓
+src/api/base-client.ts          api.send("PUT", "pet", { json })                      ← sends it, times it, logs it
+        ↓
+reports/                        every request and response is attached to the scenario in the report
+```
+
+If the API changes a path, you change one client. If a scenario changes, you change one feature file.
+Steps stay short, so non-developers can read them and developers can reuse them.
+
+---
+
+## Use it on your own API (plug and play)
+
+1. **Your environment.** Copy `test-data/environments/example.json` to `test-data/environments/dev.json` and set your `baseURL`.
+   In `.env`: `ENV=dev`. If your API needs a login: `API_AUTH_HEADER=Authorization: Bearer your-token-here` (in `.env`, never in a file you commit).
+2. **Your Swagger file.** In `.env`: `SPEC=` its URL or file path. It's used by the schema step and by the AI helpers.
+3. **Your first feature, with no code.** Copy `features/examples/plug-and-play.feature`, change the paths and fields, run `npm test`.
+4. **When it grows,** add a module for each area of your API: a client, a builder, business steps and features.
+   See [docs/add-a-module.md](docs/add-a-module.md).
+
+### The common steps (work on any API)
+
+`npm run steps` prints every step the framework knows. The ones in `steps/common/`:
+
+| Step | What it does |
+|---|---|
+| `Given the request header "X-Id" is "{random}"` | a header for the next request |
+| `Given the query parameter "status" is "sold"` | a query parameter for the next request |
+| `Given the request body is:` + a `"""` block | a JSON body written in the feature |
+| `Given the request body is the file "new-pet.json"` | a JSON body from `test-data/bodies/` |
+| `Given the data row "PET-01" from "pets.xlsx" sheet "add"` | load one row of test data (also `.csv`, `.json`) |
+| `Given the request body is the data row` | send that row as the JSON body |
+| `When I send a POST request to "/pet"` | send it (any method, any path) |
+| `And afterwards, clean up with a DELETE request to "/pet/{petId}"` | delete it after the scenario, even if it fails |
+| `Then the response status is 200` / `is one of "400, 422"` | the status |
+| `Then the response field "category.name" is "Dogs"` | a field (also `contains`, `exists`, `does not exist`) |
+| `Then the response is a list with at least 1 item` | a list |
+| `Then the response list has an item with "name" = "Rex"` | an item in a list |
+| `Then the response matches the "Pet" schema` | the body matches the schema in your Swagger file |
+| `Then the response time is under 2000 ms` | speed |
+| `And I save the response field "id" as "petId"` | remember a value for later steps |
+
+### Placeholders
+
+Use them in step text, JSON bodies and data cells:
+
+| Placeholder | Becomes |
+|---|---|
+| `{petId}` | a value saved earlier in the scenario |
+| `{row.category.name}` | a field of a saved object (the data row is saved as `row`) |
+| `{random}` | a new unique name, e.g. `qa_m3k9x2_4821` |
+| `{randomId}` | a new random number (stays a number in JSON) |
+| `{today}` | today's date, e.g. `2026-12-07` |
+
+### Tags
+
+| Tag | Meaning |
+|---|---|
+| `@smoke` | the quick check: run it first |
+| `@pet` `@store` `@user` | the area (on the Feature line, so every scenario gets it) |
+| `@data-driven` | data comes from a file in `test-data/` |
+| `@fail @bug-4` | a known bug: the scenario expects the correct behaviour, and is expected to fail until the bug is fixed |
+| `@mode:serial` | the scenarios in this feature run one after another, not in parallel |
+
+When a `@fail` scenario starts passing, the run fails and the summary says "Known bug no longer fails: is it fixed?".
+Check by hand, then remove `@fail` and update `bugs.md`.
+
+### Data-driven tests
+
+Keep the cases in Excel, CSV or JSON, one row per case, and list the case IDs in the feature's `Examples:` table.
+Nested fields use column names like `category.name`, `photoUrls[0]`, `tags[0].name`. An empty cell leaves the field out.
+See [docs/data-driven.md](docs/data-driven.md).
+
+### Reports
+
+After every run, in `reports/` (git ignores it):
+
+- `reports/html/`: the Playwright report, every request and response attached to its scenario (`npm run report`)
+- `reports/cucumber.html`: a Cucumber-style report, by feature and scenario
+- `reports/results.json`: for the pipeline summary and the AI triage
+
+---
+
+## The AI helpers (optional)
+
+None of the tests need AI. These are extra tools. Set `AI_PROVIDER` and `AI_API_KEY` in `.env` first.
+
+| Command | What it does |
+|---|---|
+| `npm run setup` | read your Swagger file, make one "card" per endpoint, build the search index (in `data/`, git-ignored) |
+| `npm run ask -- "how do I cancel an order?"` | one question, answered only from the cards |
+| `npm run chat` | a conversation about your API |
+| `npm run check` | test the chatbot on your API with your own questions (`agents/chatbot/my-checks.json`) |
+| `npm run mcp` | the MCP server, for Copilot / Claude Code / Cursor |
+| `npm run agent -- "GET /pet/findByTags"` | the test agent: writes and runs a new feature for those endpoints, asks you before it writes |
+| `npm run triage` | the AI note about the last run's failures (the pipeline runs it after a failed run) |
+
+Which AI, the safety rules, and the MCP setup: [docs/ai-agents.md](docs/ai-agents.md).
+
+---
+
+## The pipeline
+
+`.github/workflows/tests.yml` runs the tests on every push to `main`, every pull request, every night, and by hand.
+After each run: a summary table on the run page, the reports as a downloadable artifact, and (only after a failure,
+only with the `AI_API_KEY` secret) the AI triage note. See [docs/run-in-ci.md](docs/run-in-ci.md).
+
+---
+
+## Privacy and safety
+
+- Your keys stay in `.env`. Git ignores it. Never commit it or share it. In CI, use secrets.
+- The request log in the report hides `Authorization`, `Cookie` and token headers.
+- Cards and the search index are saved in `data/`, which git ignores.
+- With `ollama` for the AI, nothing leaves your computer.
+- Check your company's rules before you send internal API documentation to an outside AI service.
+
+## Postman
+
+Not yet. A later video will use this framework together with Postman collections.
+
+## Licence
+
+MIT

@@ -1,0 +1,4 @@
+case,petId,quantity,status,complete
+ORD-01,1,1,placed,true
+ORD-02,2,3,approved,true
+ORD-03,3,2,delivered,false

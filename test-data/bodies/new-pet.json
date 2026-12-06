@@ -1,0 +1,6 @@
+{
+  "id": {randomId},
+  "name": "Rex",
+  "photoUrls": ["https://example.com/rex.jpg"],
+  "status": "available"
+}

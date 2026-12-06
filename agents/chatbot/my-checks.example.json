@@ -1,0 +1,10 @@
+{
+  "search": [
+    { "question": "How do I add a new pet to the store?", "expect": "POST /pet" },
+    { "question": "How can I cancel an order?", "expect": "DELETE /store/order/{orderId}" },
+    { "question": "How does a user log in?", "expect": "GET /user/login" }
+  ],
+  "traps": [
+    "How do I pay for an order with a credit card?"
+  ]
+}
