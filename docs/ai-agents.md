@@ -13,7 +13,7 @@ agents/
 └── triage/       triage.ts: the AI note after a failed run
 ```
 
-All of them read the same Swagger file (`SPEC` in `.env`) and turn it into the same cards, so the chatbot, the agent
+All of them read the same Swagger file (`spec` in your environment file, or `SPEC` in `.env`) and turn it into the same cards, so the chatbot, the agent
 and the triage note all work from the API's own documentation.
 
 ## Choose the AI

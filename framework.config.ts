@@ -20,7 +20,7 @@ export function headerFrom(line: string): Record<string, string> {
   return { [name.trim()]: value.join(":").trim() };
 }
 
-type Environment = { baseURL: string; headers?: Record<string, string> };
+type Environment = { baseURL: string; spec?: string; headers?: Record<string, string> };
 
 const envName = env("ENV", "petstore");
 const envFile = join(ROOT, "test-data/environments", `${envName}.json`);
@@ -34,7 +34,7 @@ export const settings = {
   env: envName,
   baseURL,
   headers: { ...environment.headers, ...headerFrom(env("API_AUTH_HEADER")) },
-  spec: env("SPEC"),                          // the Swagger file: for schema checks and the AI agents
+  spec: env("SPEC", environment.spec ?? ""),  // the Swagger file: for schema checks and the AI agents
   specHeader: env("SPEC_HEADER"),
   dataDir: join(ROOT, "test-data"),           // Excel, CSV and JSON test data, and request bodies
   ci: !!process.env.CI,                       // GitHub Actions (and most CI tools) set CI=true

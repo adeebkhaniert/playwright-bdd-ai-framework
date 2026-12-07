@@ -8,7 +8,7 @@ and by hand (the "Run workflow" button).
 1. Push this folder to a GitHub repository.
 2. Optional: add the secret `AI_API_KEY` (Settings → Secrets and variables → Actions) for the AI triage note.
    If your API needs a login, add `API_AUTH_HEADER` as a secret too and uncomment its line in the workflow.
-3. Set `ENV` and `SPEC` at the top of the workflow to your environment and Swagger file.
+3. Set `ENV` at the top of the workflow to your environment file (it holds the base URL and the Swagger file).
 
 What each run gives you:
 

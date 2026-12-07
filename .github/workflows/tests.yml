@@ -18,8 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15       # a hard stop, so a stuck run can't go on for hours
     env:
-      ENV: petstore           # which file in test-data/environments/ to use
-      SPEC: https://petstore3.swagger.io/api/v3/openapi.json
+      ENV: petstore           # which file in test-data/environments/ to use (its baseURL and Swagger file)
       # API_AUTH_HEADER: ${{ secrets.API_AUTH_HEADER }}   # if your API needs a login, keep it in a secret
     steps:
       - uses: actions/checkout@v7

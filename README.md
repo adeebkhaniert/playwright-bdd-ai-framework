@@ -17,8 +17,7 @@ You need **Node.js 22.18 or newer**.
 
 ```bash
 npm ci
-cp .env.example .env      # the tests run without changing anything in it
-npm test                  # bddgen turns the .feature files into tests, then Playwright runs them
+npm test                  # no setup needed for the example API; .env is only for your own API and the AI                  # bddgen turns the .feature files into tests, then Playwright runs them
 npm run report            # open the HTML report
 ```
 
@@ -91,11 +90,11 @@ Steps stay short, so non-developers can read them and developers can reuse them.
 
 ## Use it on your own API (plug and play)
 
-1. **Your environment.** Copy `test-data/environments/example.json` to `test-data/environments/dev.json` and set your `baseURL`.
-   In `.env`: `ENV=dev`. If your API needs a login: `API_AUTH_HEADER=Authorization: Bearer your-token-here` (in `.env`, never in a file you commit).
-2. **Your Swagger file.** In `.env`: `SPEC=` its URL or file path. It's used by the schema step and by the AI helpers.
-3. **Your first feature, with no code.** Copy `features/examples/plug-and-play.feature`, change the paths and fields, run `npm test`.
-4. **When it grows,** add a module for each area of your API: a client, a builder, business steps and features.
+1. **Your environment.** Copy `test-data/environments/example.json` to `test-data/environments/dev.json` and set your `baseURL`
+   and `spec`, your Swagger / OpenAPI file (a URL or a file path, JSON or YAML; used by the schema step and the AI helpers).
+   In `.env` (copy it from `.env.example`): `ENV=dev`. If your API needs a login: `API_AUTH_HEADER=Authorization: Bearer your-token-here` (in `.env`, never in a file you commit).
+2. **Your first feature, with no code.** Copy `features/examples/plug-and-play.feature`, change the paths and fields, run `npm test`.
+3. **When it grows,** add a module for each area of your API: a client, a builder, business steps and features.
    See [docs/add-a-module.md](docs/add-a-module.md).
 
 ### The common steps (work on any API)
@@ -163,7 +162,7 @@ After every run, in `reports/` (git ignores it):
 
 ## The AI helpers (optional)
 
-None of the tests need AI. These are extra tools. Set `AI_PROVIDER` and `AI_API_KEY` in `.env` first.
+None of the tests need AI. These are extra tools. Copy `.env.example` to `.env` and set `AI_PROVIDER` and `AI_API_KEY` first.
 
 | Command | What it does |
 |---|---|
