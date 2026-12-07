@@ -13,6 +13,7 @@ import { extname, join } from "node:path";
 import { settings } from "../../framework.config.ts";
 import { readExcel } from "./excel.ts";
 import { readCsv } from "./csv.ts";
+import { setValueAt } from "../utils/json-path.ts";
 
 export type Row = Record<string, any>;
 
@@ -25,21 +26,12 @@ function rowsFromTable(table: unknown[][], file: string): Row[] {
     names.forEach((name, i) => {
       const value = cells[i];
       if (!name || value === null || value === undefined || value === "") return;
-      setPath(row, name, typeof value === "string" ? value.trim() : value);
+      setValueAt(row, name, typeof value === "string" ? value.trim() : value);   // "category.name" -> row.category.name
     });
     return row;
   });
 }
 
-// "category.name" -> row.category.name, "tags[0].name" -> row.tags[0].name
-function setPath(row: Row, path: string, value: unknown) {
-  const keys = (path.match(/[^.[\]]+|\[\d+\]/g) ?? []).map((k) => (k.startsWith("[") ? Number(k.slice(1, -1)) : k));
-  let node: any = row;
-  keys.slice(0, -1).forEach((key, i) => {
-    node = node[key] ??= typeof keys[i + 1] === "number" ? [] : {};
-  });
-  node[keys.at(-1)!] = value;
-}
 
 export async function getRows(file: string, sheet?: string): Promise<Row[]> {
   const path = join(settings.dataDir, file);

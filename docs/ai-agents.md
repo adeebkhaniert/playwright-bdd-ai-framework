@@ -59,8 +59,9 @@ writes the answer; this only finds the cards. Run `npm run setup` once first.
 npm run agent -- "GET /pet/findByTags" "DELETE /pet/{petId}"
 ```
 
-It gets the cards for those endpoints, reads the step list and the features in that area, writes one new
+It gets the cards for those endpoints, reads the step list, the schema files and the features in that area, writes one new
 feature, runs it, reads the failures and fixes its own mistakes, in a loop of at most 30 steps.
+**Schema first:** the first scenario of every feature it writes is a `@schema` check against a file in `schemas/`.
 
 What it may do **alone**: list the steps, list and read files, run a feature, send GET requests.
 What it must **ask you** first (you answer `y`, `n`, or `n` and a reason):
@@ -68,7 +69,7 @@ What it must **ask you** first (you answer `y`, `n`, or `n` and a reason):
 - writing a file: you see the whole new file, or only the changed lines, before you answer
 - sending any request that changes data (POST, PUT, DELETE …)
 
-What it may **never** do: write in `src/`, `steps/common/`, the config files or `.env`; replace a file it hasn't read;
+What it may **never** do: write in `src/`, `steps/common/`, `schemas/` (the contract), the config files or `.env`; replace a file it hasn't read;
 touch anything outside this folder. In CI, or with no terminal, there's nobody to say yes, so it doesn't start.
 
 At the end the **code** (not the AI) prints what really happened: the files saved, every test run and its result,

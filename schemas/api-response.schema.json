@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "api-response.schema.json",
+  "title": "ApiResponse",
+  "$comment": "Exported from the Swagger file (Swagger Petstore - OpenAPI 3.0 1.0.27) by npm run schemas. Edit it to match your own contract.",
+  "type": "object",
+  "properties": {
+    "code": {
+      "type": "integer",
+      "format": "int32"
+    },
+    "type": {
+      "type": "string"
+    },
+    "message": {
+      "type": "string"
+    }
+  }
+}

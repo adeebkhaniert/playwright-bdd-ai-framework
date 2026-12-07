@@ -1,12 +1,13 @@
 // Plug-and-play checks on the last response, for ANY API:
 //   Then the response status is 200
 //   And the response field "name" is "Rex"
-//   And the response matches the "Pet" schema
+//   And the response matches the "Pet" schema                 (the schema in the Swagger file)
+//   And the response matches the schema file "pet.schema.json"  (a schema stored in schemas/)
 // Field paths: "name", "category.name", "tags[0].name", "[0].id" (see src/utils/json-path.ts).
 import { expect } from "@playwright/test";
 import { Then } from "../../src/fixtures/index.ts";
 import { valueAt, asText } from "../../src/utils/json-path.ts";
-import { schemaProblems } from "../../src/utils/schema.ts";
+import { schemaProblems, schemaFileProblems } from "../../src/utils/schema.ts";
 
 Then("the response status is {int}", async ({ ctx }, status: number) => {
   const { method, url, status: actual, text } = ctx.response;
@@ -54,6 +55,19 @@ Then("the response list has an item with {string} = {string}", async ({ ctx }, p
 Then("the response matches the {string} schema", async ({ ctx }, name: string) => {
   const problems = await schemaProblems(name, ctx.response.body);
   expect(problems, `the response doesn't match the "${name}" schema in the Swagger file`).toEqual([]);
+});
+
+// A schema stored in schemas/ (see schemas/README.md). Lists: one schema for the item, checked on every item.
+Then("the response matches the schema file {string}", async ({ ctx }, file: string) => {
+  const problems = schemaFileProblems(file, ctx.response.body);
+  expect(problems, `the response doesn't match schemas/${file}`).toEqual([]);
+});
+
+Then("every item in the response list matches the schema file {string}", async ({ ctx }, file: string) => {
+  const body = ctx.response.body;
+  expect(Array.isArray(body), "the response is a list").toBe(true);
+  const problems = body.flatMap((item: unknown, i: number) => schemaFileProblems(file, item).map((p) => `item ${i}: ${p}`));
+  expect(problems, `items that don't match schemas/${file}`).toEqual([]);
 });
 
 Then("the response time is under {int} ms", async ({ ctx }, limit: number) => {

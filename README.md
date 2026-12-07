@@ -1,7 +1,7 @@
 # Playwright BDD + AI test framework (API)
 
 A ready-to-use API test framework: **Playwright + Cucumber (Gherkin)**, with reusable steps, data-driven tests from
-Excel / CSV / JSON, a CI pipeline, and optional AI helpers (an API-docs chatbot, an MCP server, a test-writing agent
+Excel / CSV / JSON, schema validation, API chaining for end-to-end scenarios, a CI pipeline, and optional AI helpers (an API-docs chatbot, an MCP server, a test-writing agent
 and a CI triage note). It is organised the way real QA teams organise their test code: one layer per job,
 so you change one place when something changes.
 
@@ -27,6 +27,7 @@ is still there* (see [bugs.md](bugs.md)). Other ways to run:
 ```bash
 npm run test:smoke                            # only @smoke
 npm run test:pet                              # only @pet (also test:store, test:user)
+npm run test:schema                           # only the schema checks (@schema)
 npx bddgen && npx playwright test --grep "@data-driven"
 npx bddgen && npx playwright test --grep-invert "@fail"    # everything except the known bugs
 ```
@@ -39,9 +40,9 @@ npx bddgen && npx playwright test --grep-invert "@fail"    # everything except t
 playwright-bdd-ai-framework/
 ├── features/            WHAT we test, in plain English (Gherkin). One folder per area of the API.
 │   ├── pet/ store/ user/
-│   └── examples/        scenarios that use only the common steps: copy them for your API
+│   └── examples/        scenarios that use only the common steps (incl. an end-to-end chain): copy them
 ├── steps/               HOW each sentence runs
-│   ├── common/          plug-and-play steps that work on ANY REST API (request, response, data)
+│   ├── common/          plug-and-play steps that work on ANY REST API (request, response, data, chaining)
 │   └── pet.steps.ts …   business steps for one area ("Given a new pet named Rex")
 ├── src/                 the reusable code the steps call
 │   ├── api/             one client per area. The only place that knows paths like "store/order/{id}"
@@ -50,6 +51,7 @@ playwright-bdd-ai-framework/
 │   ├── fixtures/        what each scenario gets: the clients, its memory (ctx), and automatic cleanup
 │   ├── hooks/           what happens around every scenario (extra report details on failure)
 │   └── utils/           placeholders, random data, JSON paths, schema checks, request logging
+├── schemas/             stored JSON schemas (pet.schema.json …): your contract. npm run schemas exports them from Swagger
 ├── test-data/           data, not code
 │   ├── environments/    one file per environment: petstore.json, dev.json, staging.json …
 │   ├── bodies/          JSON request bodies
@@ -116,8 +118,12 @@ Steps stay short, so non-developers can read them and developers can reuse them.
 | `Then the response is a list with at least 1 item` | a list |
 | `Then the response list has an item with "name" = "Rex"` | an item in a list |
 | `Then the response matches the "Pet" schema` | the body matches the schema in your Swagger file |
+| `Then the response matches the schema file "pet.schema.json"` | the body matches a schema stored in `schemas/` |
+| `Then every item in the response list matches the schema file "pet.schema.json"` | the same, for every item of a list |
 | `Then the response time is under 2000 ms` | speed |
-| `And I save the response field "id" as "petId"` | remember a value for later steps |
+| `And I save the response field "id" as "petId"` | remember a value for later steps (also the whole response, a header, or part of a text) |
+| `Given the request body is the saved "pet"` + `the request body field "status" is "sold"` | send a saved response back with fields changed |
+| `Given the request headers are:` / `the query parameters are:` / `the request body fields are:` + a table | many values at once |
 
 ### Placeholders
 
@@ -129,6 +135,7 @@ Use them in step text, JSON bodies and data cells:
 | `{row.category.name}` | a field of a saved object (the data row is saved as `row`) |
 | `{random}` | a new unique name, e.g. `qa_m3k9x2_4821` |
 | `{randomId}` | a new random number (stays a number in JSON) |
+| `{randomInt:11:999}` | a new random whole number in a range (for IDs that must be in a range) |
 | `{today}` | today's date, e.g. `2026-12-07` |
 
 ### Tags
@@ -138,6 +145,8 @@ Use them in step text, JSON bodies and data cells:
 | `@smoke` | the quick check: run it first |
 | `@pet` `@store` `@user` | the area (on the Feature line, so every scenario gets it) |
 | `@data-driven` | data comes from a file in `test-data/` |
+| `@schema` | a schema check (`npm run test:schema`) |
+| `@chaining` | an end-to-end scenario that chains values between requests |
 | `@fail @bug-4` | a known bug: the scenario expects the correct behaviour, and is expected to fail until the bug is fixed |
 | `@mode:serial` | the scenarios in this feature run one after another, not in parallel |
 
@@ -149,6 +158,19 @@ Check by hand, then remove `@fail` and update `bugs.md`.
 Keep the cases in Excel, CSV or JSON, one row per case, and list the case IDs in the feature's `Examples:` table.
 Nested fields use column names like `category.name`, `photoUrls[0]`, `tags[0].name`. An empty cell leaves the field out.
 See [docs/data-driven.md](docs/data-driven.md).
+
+### Schema validation
+
+Two ways: against the Swagger file (`the response matches the "Pet" schema`, always the latest docs), or against a
+schema stored in `schemas/` (`the response matches the schema file "pet.schema.json"`, your contract in git, also for
+APIs with no Swagger file). `npm run schemas` copies the Swagger schemas into `schemas/` to start from.
+See [schemas/README.md](schemas/README.md).
+
+### API chaining (end-to-end)
+
+Save a value from a response (a field, the whole body, a header, part of a text), then use `{name}` in any later
+path, header, query or body, or send a saved response back with fields changed. See [docs/api-chaining.md](docs/api-chaining.md)
+and `features/examples/end-to-end-chaining.feature`.
 
 ### Reports
 

@@ -3,12 +3,14 @@
 //   {pet.id}      a field of a saved object
 //   {random}      a new unique name, e.g. qa_m3k9x2_4821
 //   {randomId}    a new random 10-digit number
+//   {randomInt:11:999}  a new random whole number from 11 to 999 (for IDs that must be in a range)
 //   {today}       today's date, e.g. 2026-12-07
 // A placeholder is a name in braces with no spaces or quotes, so JSON like {"name": "Rex"} is left alone.
-import { randomId, uniqueName } from "./random.ts";
+import { randomId, randomInt, uniqueName } from "./random.ts";
 import { valueAt, asText } from "./json-path.ts";
 
-const PLACEHOLDER = /\{([A-Za-z_][\w.[\]]*)\}/g;
+const NAME = String.raw`[A-Za-z_][\w.[\]]*(?::-?\d+)*`;     // petId, pet.tags[0].name, randomInt:11:999
+const PLACEHOLDER = new RegExp(`\\{(${NAME})\\}`, "g");
 
 const builtIns: Record<string, () => unknown> = {
   random: () => uniqueName(),
@@ -17,6 +19,8 @@ const builtIns: Record<string, () => unknown> = {
 };
 
 function lookup(name: string, values: Record<string, unknown>): unknown {
+  const range = name.match(/^randomInt:(-?\d+):(-?\d+)$/);
+  if (range) return randomInt(Number(range[1]), Number(range[2]));
   const [root] = name.split(/[.[]/);
   if (root in values) return valueAt(values[root], name.slice(root.length));
   if (name in builtIns) return builtIns[name]();
@@ -31,6 +35,19 @@ export function interpolate(text: string, values: Record<string, unknown>): stri
 // In test data, a cell that is ONLY a placeholder keeps the value's type: "{randomId}" -> the number 1234567890,
 // so a JSON body gets a number, not the text "1234567890".
 export function interpolateValue(text: string, values: Record<string, unknown>): unknown {
-  const whole = text.match(/^\{([A-Za-z_][\w.[\]]*)\}$/);
+  const whole = text.match(new RegExp(`^\\{(${NAME})\\}$`));
   return whole ? lookup(whole[1], values) : interpolate(text, values);
+}
+
+// A value written in a step or a table cell, for a JSON body: placeholders are filled in, then
+// numbers, true, false, null, lists and objects become real JSON values; anything else stays text.
+//   "5" -> 5   "true" -> true   "{petId}" -> 1234567890   "Rex" -> "Rex"   "\"5\"" -> the text "5"
+export function typedValue(text: string, values: Record<string, unknown>): unknown {
+  const filled = interpolateValue(text, values);
+  if (typeof filled !== "string") return filled;
+  const trimmed = filled.trim();
+  if (/^(-?\d+(\.\d+)?|true|false|null)$/.test(trimmed) || /^[[{"]/.test(trimmed)) {
+    try { return JSON.parse(trimmed); } catch { /* not JSON after all: keep the text */ }
+  }
+  return filled;
 }

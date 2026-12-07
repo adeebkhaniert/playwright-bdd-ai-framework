@@ -77,14 +77,15 @@ Every bug here was proven by hand first. Its scenario is tagged `@fail` and `@bu
 - **Actual:** 200 and an empty list `[]`. Repeating the parameter (`tags=tag1&tags=tag2`) does find them.
 - **Test:** `features/pet/pet-search.feature` › "Two tags separated by a comma find both pets" (tagged `@fail @bug-9`).
 
-## Bug 10: creating a user always gives 500
+## Bug 10: creating a user always gives 500 (FIXED on the server, 2026-12-07)
 
 - **Swagger file says:** POST /user, "Create user." Response 200 "successful operation".
 - **Steps:** POST /user with `{"id": 10, "username": "<new name>", "firstName": "A"}`. Also tried: only a username, an empty body `{}`, a form body, after logging in, and POST /user/createWithList.
 - **Expected:** 200.
 - **Actual:** 500 "There was an error processing your request" every time. Reading the demo user `user1` still works.
-- **Test:** `features/user/user.feature` › "Creating a user: …" (3 rows from `test-data/users.xlsx`, tagged `@fail @bug-10`).
-- **Checked by hand:** 2026-12-06. It may be a temporary server problem; if this test starts passing, check by hand and close the bug.
+- **Test:** `features/user/user.feature` › "Creating a user: …" (3 rows from `test-data/users.xlsx`). Was tagged `@fail @bug-10`.
+- **Checked by hand:** 2026-12-06 (500 every time).
+- **Closed:** 2026-12-07. The run reported "Known bug no longer fails: is it fixed?". Checked by hand at 05:05 UTC: POST /user gives 200 and the user reads back. `@fail` removed. The shared server was reset or repaired at about the same time (the inventory, bug 3, recovered too), so it was probably a broken server state, not code.
 
 ## Bug 11: login succeeds for a user that doesn't exist
 
@@ -94,13 +95,14 @@ Every bug here was proven by hand first. Its scenario is tagged `@fail` and `@bu
 - **Actual:** 200 "Logged in user session: …" for any user name and password.
 - **Test:** `features/user/user.feature` › "Logging in as a user that doesn't exist is refused" (tagged `@fail @bug-11`).
 
-## Bug 12: a user that doesn't exist gives 500, not 404
+## Bug 12: a user that doesn't exist gives 500, not 404 (FIXED on the server, 2026-12-07)
 
 - **Swagger file says:** GET /user/{username}, Response 404 "User not found".
 - **Steps:** GET /user/<a name nobody has>.
 - **Expected:** 404.
 - **Actual:** 500 "There was an error processing your request".
-- **Test:** `features/user/user.feature` › "A user that doesn't exist gives 404" (tagged `@fail @bug-12`).
+- **Test:** `features/user/user.feature` › "A user that doesn't exist gives 404". Was tagged `@fail @bug-12`.
+- **Closed:** 2026-12-07, with bug 10. Checked by hand at 05:05 UTC: GET of a missing user gives 404 "User not found". `@fail` removed.
 
 ## Also seen while exploring (no tests yet)
 

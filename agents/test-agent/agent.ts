@@ -42,7 +42,7 @@ const tools: Tool[] = [
     parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] } },
   { name: "send_request", description: "Send one request to the API under test, to check something by hand. path is relative, e.g. pet/123.",
     parameters: { type: "object", properties: { method: { type: "string" }, path: { type: "string" }, body: { type: "string", description: "JSON, optional" } }, required: ["method", "path"] } },
-  { name: "write_file", description: "Create or replace a file: a .feature in features/, a domain step file steps/<area>.steps.ts, a data file in test-data/, or bugs.md. Send the whole file.",
+  { name: "write_file", description: "Create or replace a file: a .feature in features/, a domain step file steps/<area>.steps.ts, a data file in test-data/, or bugs.md. Not schemas/. Send the whole file.",
     parameters: { type: "object", properties: { path: { type: "string" }, content: { type: "string" }, reason: { type: "string" } }, required: ["path", "content", "reason"] } },
   { name: "finish", description: "Stop, with a short report for the human.",
     parameters: { type: "object", properties: { report: { type: "string" } }, required: ["report"] } },
@@ -53,9 +53,14 @@ const system = `You are a careful test automation engineer in a Playwright + Cuc
 How the project works:
 - Tests are .feature files in features/<area>/. Each step sentence is code in steps/. steps/common/ works on any API;
   steps/<area>.steps.ts has business steps for one area. src/ holds the API clients, data readers and helpers.
-- First call list_steps, and read one or two features in the same area and bugs.md. Copy their style.
+- First call list_steps, list the files in schemas/, and read one or two features in the same area and bugs.md. Copy their style.
+- SCHEMA FIRST: the first scenario of your feature checks the response body against the stored schema, tagged @schema:
+  "the response matches the schema file "<name>.schema.json"" (or "every item in the response list matches the schema file ..."
+  for a list). Schema files are the contract: you may read them, never write or change them. If the right one is missing,
+  say so in your report and use "the response matches the "<Name>" schema" (the Swagger file) for now.
 - Write ONE new feature file in features/<area>/. Use the steps that already exist. Only if a step is really missing,
   add it to the area's step file (read it first and send the whole file). Never change src/, steps/common/ or the config.
+- To use a value from one response in a later request (an id, a token), save it and use {name}: see steps/common/chaining.steps.ts.
 - Only expect status codes and fields that are written on a card. The server is shared: use {random} or {randomId} for new data,
   and clean up everything you create (the "afterwards, clean up with ..." step, or steps that clean up by themselves).
 - Run your feature. For every failure, answer three questions: Is the expectation on the card? Is the test data right?
@@ -174,6 +179,7 @@ async function runTool(name: string, args: Record<string, any>): Promise<string>
   }
 
   if (name === "write_file") {
+    if (path.startsWith("schemas/")) return "Not allowed: schema files are the contract. Only a human changes them.";
     if (!canWrite(path)) return "Not allowed: you may write features/**/*.feature, steps/<area>.steps.ts, test-data/ (json or csv) and bugs.md.";
     const file = join(ROOT, path);
     if (existsSync(file) && !readFiles.has(path)) {                          // it can't keep what it never read
