@@ -1,7 +1,11 @@
 # Use it in your own project
 
-This guide plugs the framework into a different API. The example is the public
-[FakeRESTApi](https://fakerestapi.azurewebsites.net) "Books" API; replace its addresses with yours.
+This guide plugs the framework into a different API and lets the AI write the first tests, with you reviewing every
+file. The example is [Practice Software Testing](https://practicesoftwaretesting.com) ("Toolshop"), a public API made
+for testers to practise on: replace its addresses with yours.
+
+Pick an API that really stores data if you want end-to-end tests: on an API that forgets what you send, a test that
+"creates, reads back, deletes" proves nothing.
 
 ## Where to put it
 
@@ -15,8 +19,8 @@ Both work the same way: everything is inside this one folder, and it needs only 
 ## 1. Get it and install
 
 ```bash
-git clone https://github.com/adeebkhaniert/playwright-bdd-ai-framework books-api-tests
-cd books-api-tests
+git clone https://github.com/adeebkhaniert/playwright-bdd-ai-framework toolshop-api-tests
+cd toolshop-api-tests
 npm ci
 ```
 
@@ -36,76 +40,76 @@ Then take the three Petstore clients out of `src/fixtures/index.ts`: their three
 `type Fixtures` (`pets`, `store`, `users`) and the three blocks in `base.extend` (`pets: async …`, `store: async …`,
 `users: async …`). Keep `ctx`, `cleanup` and `api`: the common steps use them.
 
-Start `bugs.md` empty: it's for the bugs your tests find. `steps/common/`, `src/utils/`, `src/data/`, `agents/`
-and `pipeline/` stay as they are: they work on any API.
+Start `bugs.md` with only its heading: it's for the bugs your tests find.
 
-## 3. Your environment
+## 3. Your API and your AI
 
-`test-data/environments/books.json`:
+`test-data/environments/toolshop.json`:
 
 ```json
 {
-  "baseURL": "https://fakerestapi.azurewebsites.net/api/v1/",
-  "spec": "https://fakerestapi.azurewebsites.net/swagger/v1/swagger.json",
+  "baseURL": "https://api.practicesoftwaretesting.com/",
+  "spec": "https://api.practicesoftwaretesting.com/docs?api-docs.json",
   "headers": { "Accept": "application/json" }
 }
 ```
 
+`.env` (copy `.env.example`; it's git-ignored, never commit it):
+
 ```bash
-cp .env.example .env      # then set ENV=books (and your AI key, if you use the AI helpers)
+ENV=toolshop
+AI_PROVIDER=gemini
+AI_API_KEY=your-key-here
+AI_MODEL=gemini-3.5-flash-lite
 ```
 
-**Paths and the base URL.** Paths in steps are added to `baseURL`. Here `baseURL` ends with `/api/v1/`, so the
-Swagger path `/api/v1/Books/{id}` is written `"/Books/1"` in a step. One environment file per environment
-(`dev.json`, `staging.json` …): the features don't change, only `ENV`.
+Any provider works: see [ai-agents.md](ai-agents.md). A test-agent run sends 20–40 requests to the AI, so check your
+plan's daily limit: a free tier can run out in the middle of a run (the agent then stops and prints what it did).
 
-**Login.** If your API needs a token, put it in `.env` as `API_AUTH_HEADER=Authorization: Bearer your-token-here`
-(in CI, a secret). If the token comes from a login request, get it in the scenario and use it in a header:
-see [api-chaining.md](api-chaining.md).
+**Paths and the base URL.** Paths in steps are added to `baseURL`. If `baseURL` ends with part of the Swagger paths
+(say `/api/v1/`), leave that part out in steps: `/api/v1/Books/{id}` is written `"/Books/1"`.
 
 ## 4. Your schemas
 
 ```bash
-npm run schemas           # one file per schema of your Swagger file, in schemas/
+npm run schemas           # one file per schema of your Swagger file, in schemas/: your contract
 ```
 
-## 5. Your first feature, with no code
+## 5. Teach the AI your API, and check it learned
 
-Write it with the common steps (`npm run steps` lists them). `features/books/books.feature`:
-
-```gherkin
-@books
-Feature: Books
-
-  @smoke @schema
-  Scenario: A book matches the stored schema
-    When I send a GET request to "/Books/1"
-    Then the response status is 200
-    And the response matches the schema file "book.schema.json"
+```bash
+npm run setup             # one card per endpoint, and the search index
+npm run ask -- "how do I put a product in a cart and check out as a guest?"
 ```
+
+Copy `agents/chatbot/my-checks.example.json` to `agents/chatbot/my-checks.json`: questions about your API with the
+endpoint that must be found, and "traps" your API doesn't cover. Then `npm run check`. If search fails here, the agent
+will look in the wrong place too.
+
+## 6. Let the agent write tests, and review them
+
+```bash
+npm run agent -- "GET /products/search"
+npm run agent -- "POST /carts/{id}" "Corner cases: an unknown cart id, an unknown product id, a quantity of 0, a negative quantity, no product_id"
+npm run agent -- "End-to-end: search a product, create a cart, add 2, change to 3, read it back, remove it, delete the cart, check it's gone"
+```
+
+The agent searches your API docs, writes its plan, then shows you every file before saving it. Answer `y`, or `n` and a
+reason: it gets your reason and tries again. Read every line. Things to look for:
+
+- an expectation that isn't on a card or in your task (a guessed status code, a field it saw once)
+- a check that proves nothing (a schema with no required fields, "the field exists" when you know its value)
+- a test that passes for the wrong reason (run it, then open the report and read what was really sent)
+- no clean-up right after something is created, on a shared server
+- dates, ids or facts it didn't see
+
+## 7. Run it all
 
 ```bash
 npm test
 ```
 
-## 6. Your data
-
-Put data files in `test-data/` with a `case` column. Use Excel or JSON when types matter: CSV cells are always text.
-Add `the request body matches the schema file "book.schema.json"` to catch test data with wrong types.
-See [data-driven.md](data-driven.md).
-
-## 7. The AI helpers, on your API
-
-```bash
-npm run setup             # cards and search index from YOUR Swagger file
-npm run ask -- "how do I find the authors of a book?"
-npm run agent -- "GET /api/v1/Users/{id}"
-```
-
-Copy `agents/chatbot/my-checks.example.json` to `agents/chatbot/my-checks.json` and write questions about your API,
-then `npm run check`. Which AI to use: [ai-agents.md](ai-agents.md).
-
-## 8. When an area grows
+## When an area grows
 
 Give it a module (client, builder, business steps): [add-a-module.md](add-a-module.md).
 
