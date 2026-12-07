@@ -104,6 +104,7 @@ Every bug here was proven by hand first. Its scenario is tagged `@fail` and `@bu
 - **Actual:** 500 "There was an error processing your request".
 - **Test:** `features/user/user.feature` › "A user that doesn't exist gives 404". Was tagged `@fail @bug-12`.
 - **Closed:** 2026-12-07, with bug 10. Checked by hand at 05:05 UTC: GET of a missing user gives 404 "User not found". `@fail` removed.
+- **Reopened:** 2026-12-07 16:54 UTC, with bug 10: 500 again (`ep07-runs/23`). Intermittent.
 
 ## Also seen while exploring (no tests yet)
 
