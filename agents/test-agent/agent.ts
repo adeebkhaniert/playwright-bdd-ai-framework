@@ -262,11 +262,21 @@ You refused:\n${list(log.refused)}`);
 // Ask the AI, do what it asks (if allowed), give it the results, repeat.
 console.log(`Agent started for ${[...endpoints, task].filter(Boolean).join(" | ")} (${relative(process.cwd(), ROOT) || "this project"}).`);
 const chat = toolChat(system, tools);
-let turn = await chat.send({ text: "Start." });
+// If the AI service fails (busy, retired model, no credit), stop cleanly and still show what really happened.
+async function ask(message: Parameters<typeof chat.send>[0]) {
+  try { return await chat.send(message); }
+  catch (e: any) {
+    console.log(`\nThe AI service failed: ${e.message}\nTry again later, or set another AI_MODEL in .env.`);
+    whatReallyHappened("stopped: the AI service failed");
+    terminal.close();
+    process.exit(1);
+  }
+}
+let turn = await ask({ text: "Start." });
 for (let step = 1; step <= MAX_STEPS; step++) {
   if (turn.text) console.log(`\nAI: ${turn.text}`);
   if ((turn.text ?? "").trim().length >= 80) planWritten = true;              // a few lines of text before the first file
-  if (turn.calls.length === 0) { turn = await chat.send({ text: "Continue. Use a tool, or call finish." }); continue; }
+  if (turn.calls.length === 0) { turn = await ask({ text: "Continue. Use a tool, or call finish." }); continue; }
 
   const results: ToolResult[] = [];
   for (const call of turn.calls) {
@@ -282,7 +292,7 @@ for (let step = 1; step <= MAX_STEPS; step++) {
     console.log("   " + result.split("\n").filter((l) => l.trim()).slice(-3).join("\n   "));   // the last lines, so we can follow along
     results.push({ id: call.id, name: call.name, result });
   }
-  turn = await chat.send({ results });                                        // the tools' answers go back to the AI
+  turn = await ask({ results });                                        // the tools' answers go back to the AI
 }
 console.log(`\nStopped after ${MAX_STEPS} steps without finishing.`);
 whatReallyHappened("stopped");
