@@ -6,9 +6,9 @@
 node_modules/
 
 # Made by every test run
-.features-gen/
-reports/
-test-results/
+/.features-gen/
+/reports/
+/test-results/
 
 # Made by "npm run setup" (the AI's cards and search index for your API)
-data/
+/data/
