@@ -2,7 +2,7 @@
 import { expect } from "@playwright/test";
 import { Given, When, Then } from "../src/fixtures/index.ts";
 import type { ScenarioContext } from "../src/fixtures/context.ts";
-import type { Order } from "../src/api/store-client.ts";
+import type { Order, StoreClient } from "../src/api/store-client.ts";
 import { newOrder, randomOrderId } from "../src/builders/order.builder.ts";
 import { getRow } from "../src/data/read-data.ts";
 
@@ -54,12 +54,22 @@ When("I delete the order", async ({ store, ctx }) => {
   ctx.response = await store.deleteOrder(order(ctx).id!);
 });
 
+// The server is shared: a random ID from 11 to 999 may be someone else's order. Use one that GET says is free,
+// so we never read (or delete!) another person's order by accident.
+async function freeOrderId(store: StoreClient): Promise<number> {
+  for (let attempt = 1; attempt <= 10; attempt++) {
+    const id = randomOrderId();
+    if ((await store.getOrder(id)).status === 404) return id;
+  }
+  throw new Error("Could not find a free order ID in 10 tries (the shared server has many orders).");
+}
+
 When("I read an order that doesn't exist", async ({ store, ctx }) => {
-  ctx.response = await store.getOrder(randomOrderId());
+  ctx.response = await store.getOrder(await freeOrderId(store));
 });
 
 When("I delete an order that doesn't exist", async ({ store, ctx }) => {
-  ctx.response = await store.deleteOrder(randomOrderId());
+  ctx.response = await store.deleteOrder(await freeOrderId(store));
 });
 
 When("I read the inventory", async ({ store, ctx }) => {
