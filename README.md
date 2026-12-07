@@ -197,6 +197,7 @@ None of the tests need AI. These are extra tools. Copy `.env.example` to `.env` 
 | `npm run check` | test the chatbot on your API with your own questions (`agents/chatbot/my-checks.json`) |
 | `npm run mcp` | the MCP server, for Copilot / Claude Code / Cursor |
 | `npm run agent -- "GET /pet/findByTags"` | the test agent: writes and runs a new feature for those endpoints, asks you before it writes |
+| `npm run agent -- "End-to-end: add a pet, order it, delete it"` | the same, for a journey or corner cases in plain English: it finds the endpoints in your API docs itself |
 | `npm run triage` | the AI note about the last run's failures (the pipeline runs it after a failed run) |
 
 Which AI, the safety rules, and the MCP setup: [docs/ai-agents.md](docs/ai-agents.md).

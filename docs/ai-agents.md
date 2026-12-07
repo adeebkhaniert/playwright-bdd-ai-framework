@@ -55,15 +55,31 @@ writes the answer; this only finds the cards. Run `npm run setup` once first.
 
 ## The test agent
 
+Run `npm run setup` first: the agent searches your API docs with the same index as the chatbot.
+
 ```bash
+# tests for endpoints you name
 npm run agent -- "GET /pet/findByTags" "DELETE /pet/{petId}"
+
+# an endpoint plus what you want covered (corner cases, rules from your team)
+npm run agent -- "POST /pet" "Corner cases: a pet without a name, a pet with a wrong type of id, an unknown id"
+
+# a journey in plain English: it finds the endpoints itself with search_api_docs
+npm run agent -- "End-to-end: add a pet, order it, check the order, delete the pet, check it's gone"
 ```
 
-It gets the cards for those endpoints, reads the step list, the schema files and the features in that area, writes one new
-feature, runs it, reads the failures and fixes its own mistakes, in a loop of at most 30 steps.
+Each argument is either an endpoint (`METHOD /path`) or plain English; you can mix them. The agent searches the API
+docs (`search_api_docs`, `read_card`), reads the step list, the schema files and the features in that area,
+**writes its test plan first** (one line per scenario, and which card line or which part of your task each expectation
+comes from), then writes one new feature, runs it, reads the failures and fixes its own mistakes, in a loop of at most 40 steps.
+
+- **Corner cases:** it expects the status code the card lists for that case (404, 422 …). If the card lists none,
+  it sends the request by hand and asks you in its report instead of guessing.
+- **End-to-end flows:** one scenario for the whole journey, each id or token saved and used in the next request
+  (see [api-chaining.md](api-chaining.md)), every step's status checked, the result read back, everything cleaned up.
 **Schema first:** the first scenario of every feature it writes is a `@schema` check against a file in `schemas/`.
 
-What it may do **alone**: list the steps, list and read files, run a feature, send GET requests.
+What it may do **alone**: search the API docs, list the steps, list and read files, run a feature, send GET requests.
 What it must **ask you** first (you answer `y`, `n`, or `n` and a reason):
 
 - writing a file: you see the whole new file, or only the changed lines, before you answer
@@ -73,7 +89,7 @@ What it may **never** do: write in `src/`, `steps/common/`, `schemas/` (the cont
 touch anything outside this folder. In CI, or with no terminal, there's nobody to say yes, so it doesn't start.
 
 At the end the **code** (not the AI) prints what really happened: the files saved, every test run and its result,
-the requests sent, and what you allowed and refused. Read that, not only the AI's own report.
+what it searched for, the requests sent, and what you allowed and refused. Read that, not only the AI's own report.
 
 ## The triage note
 
