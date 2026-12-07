@@ -148,6 +148,7 @@ function canWrite(path: string): boolean {
 }
 
 const readFiles = new Set<string>();                    // the files the agent has seen in this run
+let planWritten = false;                                // set once the AI has written its test plan as text
 
 function listFiles(folder: string): string {
   const out: string[] = [];
@@ -226,6 +227,8 @@ async function runTool(name: string, args: Record<string, any>): Promise<string>
   if (name === "write_file") {
     if (path.startsWith("schemas/")) return "Not allowed: schema files are the contract. Only a human changes them.";
     if (!canWrite(path)) return "Not allowed: you may write features/**/*.feature, steps/<area>.steps.ts, test-data/ (json or csv) and bugs.md.";
+    // The plan is a rule in the prompt, and models skip it. So the code checks: no plan, no file.
+    if (!planWritten) return "Not allowed yet: first write your test plan as plain text (one line per scenario, and where each expectation comes from). Then send the file again.";
     const file = join(ROOT, path);
     if (existsSync(file) && !readFiles.has(path)) {                          // it can't keep what it never read
       return `Not allowed: ${path} already exists and you haven't read it. Read it first, then send the whole file.`;
@@ -262,6 +265,7 @@ const chat = toolChat(system, tools);
 let turn = await chat.send({ text: "Start." });
 for (let step = 1; step <= MAX_STEPS; step++) {
   if (turn.text) console.log(`\nAI: ${turn.text}`);
+  if ((turn.text ?? "").trim().length >= 80) planWritten = true;              // a few lines of text before the first file
   if (turn.calls.length === 0) { turn = await chat.send({ text: "Continue. Use a tool, or call finish." }); continue; }
 
   const results: ToolResult[] = [];

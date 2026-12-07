@@ -70,7 +70,7 @@ npm run agent -- "End-to-end: add a pet, order it, check the order, delete the p
 
 Each argument is either an endpoint (`METHOD /path`) or plain English; you can mix them. The agent searches the API
 docs (`search_api_docs`, `read_card`), reads the step list, the schema files and the features in that area,
-**writes its test plan first** (one line per scenario, and which card line or which part of your task each expectation
+**writes its test plan first** (the code refuses any file until it has) (one line per scenario, and which card line or which part of your task each expectation
 comes from), then writes one new feature, runs it, reads the failures and fixes its own mistakes, in a loop of at most 40 steps.
 
 - **Corner cases:** it expects the status code the card lists for that case (404, 422 …). If the card lists none,

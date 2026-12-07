@@ -21,6 +21,15 @@ import { typedValue } from "../../src/utils/interpolate.ts";
 import type { ScenarioContext } from "../../src/fixtures/context.ts";
 import type { DataTable } from "playwright-bdd";
 
+// Two-column tables, with or without a header row: | field | value | (or | name | value |) on top is optional.
+function pairs(table: DataTable): [string, string][] {
+  const rows = table.raw();
+  if (rows.some((r) => r.length !== 2)) throw new Error("This table needs two columns: | field | value |.");
+  const header = rows[0]?.map((c) => c.trim().toLowerCase());
+  const hasHeader = header && ["field", "name"].includes(header[0]) && header[1] === "value";
+  return (hasHeader ? rows.slice(1) : rows) as [string, string][];
+}
+
 // ---------------------------------------------------------------- 1. Save values from the last response
 Given("I save the response field {string} as {string}", async ({ ctx }, path: string, name: string) => {
   const value = valueAt(ctx.response.body, path);
@@ -78,17 +87,17 @@ Given("the request body field {string} is removed", async ({ ctx }, path: string
 //     | status       | sold            |
 //     | tags[0].name | sold-on-{today} |
 Given("the request body fields are:", async ({ ctx }, table: DataTable) => {
-  for (const { field, value } of table.hashes()) setValueAt(body(ctx), field, typedValue(value, ctx.all()));
+  for (const [field, value] of pairs(table)) setValueAt(body(ctx), field, typedValue(value, ctx.all()));
 });
 
 //   And the request headers are:            And the query parameters are:
 //     | name          | value            |     | name     | value |
 //     | Authorization | Bearer {session} |     | username | user1 |
 Given("the request headers are:", async ({ ctx }, table: DataTable) => {
-  for (const { name, value } of table.hashes()) ctx.pending.headers[name] = ctx.fill(value);
+  for (const [name, value] of pairs(table)) ctx.pending.headers[name] = ctx.fill(value);
 });
 
 Given("the query parameters are:", async ({ ctx }, table: DataTable) => {
   const query = (ctx.pending.query ??= {}) as Record<string, string>;
-  for (const { name, value } of table.hashes()) query[name] = ctx.fill(value);
+  for (const [name, value] of pairs(table)) query[name] = ctx.fill(value);
 });
