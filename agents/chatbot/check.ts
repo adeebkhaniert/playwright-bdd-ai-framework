@@ -27,9 +27,13 @@ for (const { question, expect } of checks.search ?? []) {
 
 console.log("\nRefuses what the Swagger file doesn't cover");
 for (const question of checks.traps ?? []) {
-  const { answer } = await reply(question);
-  const ok = answer.toLowerCase().replace(/’/g, "'").includes(REFUSAL.toLowerCase());
-  result(ok, question, `answered: ${answer.slice(0, 200)}`);
+  try {
+    const { answer } = await reply(question);
+    const ok = answer.toLowerCase().replace(/’/g, "'").includes(REFUSAL.toLowerCase());
+    result(ok, question, `answered: ${answer.slice(0, 200)}`);
+  } catch (error: any) {
+    result(false, question, `the AI gave an error, so this check couldn't run: ${error.message}`);   // e.g. the model is busy or retired
+  }
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
