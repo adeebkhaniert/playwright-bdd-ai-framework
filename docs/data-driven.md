@@ -18,7 +18,8 @@ to use and is never sent to the API. Every other column is data.
 - **An empty cell leaves the field out.** That's how you test "without a category".
 - **Placeholders work in cells:** `{randomId}` gives a new number each run (it stays a number), `{random}` a unique name, `{today}` the date.
 - **Excel** keeps numbers and true/false as they are. One sheet per group of cases.
-- **CSV** (`test-data/orders.csv`) is all text: the step converts what it needs (see `steps/store.steps.ts`). One file per group.
+- **CSV** (`test-data/orders.csv`) is all text: `120` is sent as `"120"`. Domain steps can convert (see `steps/store.steps.ts`);
+  with the common steps, use Excel or JSON when types matter, and add `the request body matches the schema file "..."` to catch it.
 - **JSON** works too: a list of objects, or `{ "sheetName": [ … ] }`.
 
 ## Two ways to use a row

@@ -5,7 +5,11 @@ Stored JSON schemas: what a response body must look like. One file per object, e
 ```gherkin
 Then the response matches the schema file "pet.schema.json"
 Then every item in the response list matches the schema file "pet.schema.json"
+Given the request body matches the schema file "pet.schema.json"     # our own body, before it's sent
 ```
+
+The last one checks the test data, not the API. CSV cells are always text, so a CSV row sends `"pageCount": "120"`;
+an API may quietly accept it, and your test no longer sends what the contract says. This step catches it.
 
 ## Where they come from
 

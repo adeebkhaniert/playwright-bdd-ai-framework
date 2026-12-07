@@ -120,6 +120,7 @@ Steps stay short, so non-developers can read them and developers can reuse them.
 | `Then the response matches the "Pet" schema` | the body matches the schema in your Swagger file |
 | `Then the response matches the schema file "pet.schema.json"` | the body matches a schema stored in `schemas/` |
 | `Then every item in the response list matches the schema file "pet.schema.json"` | the same, for every item of a list |
+| `Given the request body matches the schema file "pet.schema.json"` | check OUR body before sending it (wrong types in test data) |
 | `Then the response time is under 2000 ms` | speed |
 | `And I save the response field "id" as "petId"` | remember a value for later steps (also the whole response, a header, or part of a text) |
 | `Given the request body is the saved "pet"` + `the request body field "status" is "sold"` | send a saved response back with fields changed |

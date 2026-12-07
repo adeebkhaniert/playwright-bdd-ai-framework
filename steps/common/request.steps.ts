@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Given, When } from "../../src/fixtures/index.ts";
 import { settings } from "../../framework.config.ts";
+import { schemaFileProblems } from "../../src/utils/schema.ts";
 
 Given("the request header {string} is {string}", async ({ ctx }, name: string, value: string) => {
   ctx.pending.headers[name] = ctx.fill(value);
@@ -30,6 +31,13 @@ Given("the request body is the file {string}", async ({ ctx }, file: string) => 
 // Use the data row loaded by "Given the data row ... from ..." (steps/common/data.steps.ts) as the JSON body.
 Given("the request body is the data row", async ({ ctx }) => {
   ctx.pending.json = ctx.get("row");
+});
+
+// Check the body we're ABOUT to send against a stored schema: catches test data with the wrong types
+// (CSV cells are always text, so "120" would go out as a string) before the API sees it.
+Given("the request body matches the schema file {string}", async ({ ctx }, file: string) => {
+  const problems = schemaFileProblems(file, ctx.pending.json);
+  if (problems.length) throw new Error(`Our request body doesn't match schemas/${file}:\n  ${problems.join("\n  ")}`);
 });
 
 When("I send a {word} request to {string}", async ({ api, ctx }, method: string, path: string) => {
