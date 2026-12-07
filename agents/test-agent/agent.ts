@@ -51,6 +51,8 @@ const tools: Tool[] = [
 // ---------------------------------------------------------------- 3. The rules of the job
 const system = `You are a careful test automation engineer in a Playwright + Cucumber (BDD) project. Your job: add API tests for the endpoints below.
 How the project works:
+- The API's base URL is ${settings.baseURL}. Paths in steps are added to it, so if the base URL already ends with part of
+  a card's path (e.g. /api/v1/), leave that part out: card "GET /api/v1/Users/{id}" with base ".../api/v1/" is "/Users/{id}".
 - Tests are .feature files in features/<area>/. Each step sentence is code in steps/. steps/common/ works on any API;
   steps/<area>.steps.ts has business steps for one area. src/ holds the API clients, data readers and helpers.
 - First call list_steps, list the files in schemas/, and read one or two features in the same area and bugs.md. Copy their style.

@@ -92,6 +92,8 @@ Steps stay short, so non-developers can read them and developers can reuse them.
 
 ## Use it on your own API (plug and play)
 
+The full walk-through, with a real second API: [docs/use-in-your-project.md](docs/use-in-your-project.md). In short:
+
 1. **Your environment.** Copy `test-data/environments/example.json` to `test-data/environments/dev.json` and set your `baseURL`
    and `spec`, your Swagger / OpenAPI file (a URL or a file path, JSON or YAML; used by the schema step and the AI helpers).
    In `.env` (copy it from `.env.example`): `ENV=dev`. If your API needs a login: `API_AUTH_HEADER=Authorization: Bearer your-token-here` (in `.env`, never in a file you commit).
