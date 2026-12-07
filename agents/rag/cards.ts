@@ -70,7 +70,8 @@ export function makeCards(spec: Spec): Card[] {
       const op = pathItem?.[method];
       if (!op) continue;
       const endpoint = `${method.toUpperCase()} ${path}`;
-      const lines = [endpoint, `Summary: ${op.summary ?? op.operationId ?? ""}`];
+      const summary = op.summary ?? op.operationId;
+      const lines = summary ? [endpoint, `Summary: ${summary}`] : [endpoint];   // some APIs have no summaries
       if (op.description && op.description !== op.summary) lines.push(`Description: ${op.description.trim()}`);
       if (op.tags?.length) lines.push(`Tags: ${op.tags.join(", ")}`);
       if (op.deprecated) lines.push("Deprecated: yes");
