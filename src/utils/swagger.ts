@@ -11,7 +11,9 @@ export async function loadSpec(source: string, header = ""): Promise<Spec> {
 
   let text: string;
   if (/^https?:\/\//i.test(source)) {
-    const res = await fetch(source, { headers: headerFrom(header) });
+    const res = await fetch(source, { headers: headerFrom(header), signal: AbortSignal.timeout(30_000) }).catch((e) => {
+      throw new Error(`Could not reach ${new URL(source).host} to download the Swagger file (${e.cause?.code ?? e.name}). The API may be down or your network may block it: open ${source} in a browser to check, then try again.`);
+    });
     if (!res.ok) throw new Error(`Could not download the Swagger file (HTTP ${res.status}). Check SPEC and SPEC_HEADER.`);
     text = await res.text();
   } else {

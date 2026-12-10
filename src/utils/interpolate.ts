@@ -5,11 +5,12 @@
 //   {randomId}    a new random 10-digit number
 //   {randomInt:11:999}  a new random whole number from 11 to 999 (for IDs that must be in a range)
 //   {today}       today's date, e.g. 2026-12-07
+//   {env:ADMIN_PASSWORD}  a value from your .env file: passwords and tokens never go in a test file
 // A placeholder is a name in braces with no spaces or quotes, so JSON like {"name": "Rex"} is left alone.
 import { randomId, randomInt, uniqueName } from "./random.ts";
 import { valueAt, asText } from "./json-path.ts";
 
-const NAME = String.raw`[A-Za-z_][\w.[\]]*(?::-?\d+)*`;     // petId, pet.tags[0].name, randomInt:11:999
+const NAME = String.raw`env:[A-Za-z_]\w*|[A-Za-z_][\w.[\]]*(?::-?\d+)*`;     // petId, pet.tags[0].name, randomInt:11:999, env:API_TOKEN
 const PLACEHOLDER = new RegExp(`\\{(${NAME})\\}`, "g");
 
 const builtIns: Record<string, () => unknown> = {
@@ -19,6 +20,11 @@ const builtIns: Record<string, () => unknown> = {
 };
 
 function lookup(name: string, values: Record<string, unknown>): unknown {
+  if (name.startsWith("env:")) {
+    const value = process.env[name.slice(4)];
+    if (value === undefined || value === "") throw new Error(`${name.slice(4)} is not set. Add it to your .env file (or your CI secrets): ${name.slice(4)}=...`);
+    return value;
+  }
   const range = name.match(/^randomInt:(-?\d+):(-?\d+)$/);
   if (range) return randomInt(Number(range[1]), Number(range[2]));
   const [root] = name.split(/[.[]/);

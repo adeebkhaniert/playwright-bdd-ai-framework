@@ -51,3 +51,11 @@ Given("afterwards, clean up with a {word} request to {string}", async ({ api, ct
   const url = ctx.fill(path);
   cleanup.add(`${method} ${url}`, () => api.send(method, url));
 });
+
+// The same, for a delete that needs a login (the card says "Auth: ..."): the header is filled in now, while the token exists.
+//   And afterwards, clean up with a DELETE request to "/products/{productId}" with the header "Authorization" set to "Bearer {adminToken}"
+Given("afterwards, clean up with a {word} request to {string} with the header {string} set to {string}", async ({ api, ctx, cleanup }, method: string, path: string, name: string, value: string) => {
+  const url = ctx.fill(path);
+  const headers = { [name]: ctx.fill(value) };
+  cleanup.add(`${method} ${url}`, () => api.send(method, url, { headers }));
+});

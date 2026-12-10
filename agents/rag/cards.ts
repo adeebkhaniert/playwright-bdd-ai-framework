@@ -2,40 +2,29 @@
 // The cards are what the AI reads: the chatbot answers from them, the test agent tests from them,
 // and the triage note checks failures against them. Works for any OpenAPI 3 or Swagger 2.0 file.
 import type { Spec } from "../../src/utils/swagger.ts";
+import { refName, schemaFileName } from "../../src/utils/schema-export.ts";
+import { operations, makeResolver } from "./operations.ts";
 
 export type Card = { id: number; endpoint: string; text: string };
+export type Note = { date: string; note: string };
 
-const METHODS = ["get", "put", "post", "delete", "patch", "head", "options", "trace"];
+// extras: the stored schema files in schemas/ (so a card can name the file that checks a response),
+// and your team's notes for an endpoint (api-notes.json), for what the Swagger file doesn't say yet.
+export type CardExtras = { schemaFiles?: string[]; notes?: Record<string, Note[]> };
 
-export function makeCards(spec: Spec): Card[] {
-  const root = spec.raw;
+export function makeCards(spec: Spec, extras: CardExtras = {}): Card[] {
+  const { resolve, flatten } = makeResolver(spec.raw);
+  const stored = new Set(extras.schemaFiles ?? []);
+  const fileOf = (name?: string) => (name && stored.has(schemaFileName(name)) ? schemaFileName(name) : undefined);
 
-  // Follow a link like "#/components/schemas/Pet" (OpenAPI 3) or "#/definitions/Pet" (Swagger 2.0).
-  function resolve(item: any, depth = 0): any {
-    if (!item?.$ref || depth > 10) return item;
-    if (!item.$ref.startsWith("#/")) return item;              // links to other files aren't followed
-    const target = item.$ref.slice(2).split("/").reduce((node: any, key: string) => node?.[key.replace(/~1/g, "/").replace(/~0/g, "~")], root);
-    return resolve(target, depth + 1);
-  }
-
-  // Combine "allOf" parts into one object, so their fields show up together.
-  function flatten(schema: any): any {
-    const s = resolve(schema);
-    if (!s?.allOf) return s;
-    const parts = s.allOf.map(flatten);
-    return {
-      ...s,
-      properties: Object.assign({}, ...parts.map((p: any) => p?.properties ?? {}), s.properties ?? {}),
-      required: parts.flatMap((p: any) => p?.required ?? []).concat(s.required ?? []),
-    };
-  }
-
+  // "string", "list of ProductResponse", "Pet" ... A linked schema keeps its name, so the AI can find its schema file.
   function typeOf(raw: any): string {
     const p = resolve(raw);
     if (!p) return "any";
     if (p.type === "array") return `list of ${typeOf(p.items)}`;
     if (p.oneOf || p.anyOf) return (p.oneOf ?? p.anyOf).map(typeOf).join(" or ");
-    if (raw?.$ref && !p.type) return raw.$ref.split("/").pop();
+    if (refName(raw?.$ref) && (p.type === "object" || p.properties || !p.type)) return refName(raw.$ref)!;
+    if (Array.isArray(p.type)) return p.type.join(" or ");
     return p.type ?? (p.properties ? "object" : "any");
   }
 
@@ -44,67 +33,56 @@ export function makeCards(spec: Spec): Card[] {
     return values ? ` (one of: ${values.join(", ")})` : "";
   }
 
-  // Describe the fields of a body, one line per field.
+  // One line per field. A list of linked items says which stored schema file checks each item.
   function fields(schema: any): string[] {
     const s = flatten(schema);
-    if (s?.type === "array") return ["  (a list, each item with:)", ...fields(s.items)];
     const required: string[] = s?.required ?? [];
     return Object.entries<any>(s?.properties ?? {}).map(([name, raw]) => {
       const p = resolve(raw);
       const allowed = p?.enum ? `, one of: ${p.enum.join(", ")}` : "";
-      return `  - ${name} (${typeOf(raw)}, ${required.includes(name) ? "required" : "optional"}${allowed})`;
+      const itemFile = p?.type === "array" ? fileOf(refName(p.items?.$ref)) : undefined;
+      const check = itemFile ? `; each item: schemas/${itemFile}` : fileOf(refName(raw?.$ref)) ? `; schemas/${fileOf(refName(raw.$ref))}` : "";
+      return `  - ${name} (${typeOf(raw)}, ${required.includes(name) ? "required" : "optional"}${allowed}${check})`;
     });
   }
 
-  // OpenAPI 3 keeps bodies under "content"; prefer JSON, otherwise take the first type listed.
-  function contentSchema(content: any): { type: string; schema: any } | undefined {
-    if (!content) return undefined;
-    const type = content["application/json"] ? "application/json" : Object.keys(content)[0];
-    return type ? { type, schema: content[type]?.schema } : undefined;
+  // The shape of a body in one sentence, so nobody treats a page of results as a list.
+  function shape(raw: any): string[] {
+    const s = flatten(raw);
+    if (!s) return [];
+    if (s.type === "array") {
+      const file = fileOf(refName(s.items?.$ref));
+      return [`  It is a list. Each item is ${typeOf(s.items)}${file ? ` (stored schema: schemas/${file})` : ""}:`, ...fields(s.items).map((l) => "  " + l)];
+    }
+    const described = fields(raw);
+    if (!described.length) return [];
+    const file = fileOf(refName(raw?.$ref));
+    const lists = Object.entries<any>(s.properties ?? {}).filter(([, p]) => resolve(p)?.type === "array").map(([n]) => `"${n}"`);
+    const kind = refName(raw?.$ref) ? `${refName(raw.$ref)}${file ? ` (stored schema: schemas/${file})` : ""}` : "an object";
+    const note = lists.length ? `, not a list: its list${lists.length > 1 ? "s are" : " is"} in the field ${lists.join(", ")}` : "";
+    return [`  It is ${kind}${note}. Fields:`, ...described];
   }
 
   const cards: Card[] = [];
-  for (const [path, item] of Object.entries<any>(root.paths ?? {})) {
-    const pathItem = resolve(item);
-    for (const method of METHODS) {
-      const op = pathItem?.[method];
-      if (!op) continue;
-      const endpoint = `${method.toUpperCase()} ${path}`;
-      const summary = op.summary ?? op.operationId;
-      const lines = summary ? [endpoint, `Summary: ${summary}`] : [endpoint];   // some APIs have no summaries
-      if (op.description && op.description !== op.summary) lines.push(`Description: ${op.description.trim()}`);
-      if (op.tags?.length) lines.push(`Tags: ${op.tags.join(", ")}`);
-      if (op.deprecated) lines.push("Deprecated: yes");
-
-      // Parameters can be set on the whole path and on the method; the method's own win.
-      const params = new Map<string, any>();
-      for (const raw of [...(pathItem.parameters ?? []), ...(op.parameters ?? [])]) {
-        const p = resolve(raw);
-        if (p) params.set(`${p.in}:${p.name}`, p);
-      }
-      let body = contentSchema(resolve(op.requestBody)?.content);
-      for (const p of params.values()) {
-        if (p.in === "body") { body = { type: "application/json", schema: p.schema }; continue; }   // Swagger 2.0
-        lines.push(`Parameter: ${p.name} (in ${p.in}, ${p.required ? "required" : "optional"}) ${(p.description ?? "").trim()}${allowedValues(p)}`.trimEnd());
-      }
-      if (body?.schema) lines.push(`Request body (${body.type}):`, ...fields(body.schema));
-
-      const security = op.security ?? root.security;
-      if (security?.length) lines.push(`Auth: ${security.map((s: any) => Object.keys(s).join(" + ") || "none").join(" or ")}`);
-
-      for (const [code, raw] of Object.entries<any>(op.responses ?? {})) {
-        lines.push(`Response ${code}: ${(resolve(raw)?.description ?? "").trim()}`);
-      }
-      // What a successful call sends back (first 2xx response that describes a body)
-      for (const [code, raw] of Object.entries<any>(op.responses ?? {})) {
-        if (!code.startsWith("2")) continue;
-        const r = resolve(raw);
-        const schema = r?.schema ?? contentSchema(r?.content)?.schema;           // Swagger 2.0 / OpenAPI 3
-        const described = fields(schema);
-        if (described.length) { lines.push(`Response ${code} body:`, ...described); break; }
-      }
-      cards.push({ id: cards.length + 1, endpoint, text: lines.join("\n") });
+  for (const op of operations(spec)) {
+    const lines = op.summary ? [op.endpoint, `Summary: ${op.summary}`] : [op.endpoint];   // some APIs have no summaries
+    if (op.description && op.description !== op.summary) lines.push(`Description: ${op.description.trim()}`);
+    if (op.tags?.length) lines.push(`Tags: ${op.tags.join(", ")}`);
+    if (op.deprecated) lines.push("Deprecated: yes");
+    for (const p of op.parameters) {
+      lines.push(`Parameter: ${p.name} (in ${p.in}, ${p.required ? "required" : "optional"}) ${(p.description ?? "").trim()}${allowedValues(p)}`.trimEnd());
     }
+    if (op.body?.schema) lines.push(`Request body (${op.body.type}):`, ...fields(op.body.schema));
+    if (op.security?.length) lines.push(`Auth: ${op.security.join(" or ")}`);
+    for (const r of op.responses) lines.push(`Response ${r.code}: ${r.description}${r.general ? ` (a general line of this API, ${r.general})` : ""}`);
+    // What a successful call sends back (first 2xx response that describes a body)
+    for (const r of op.responses) {
+      if (!r.code.startsWith("2") || !r.schema) continue;
+      const described = shape(r.schema);
+      if (described.length) { lines.push(`Response ${r.code} body:`, ...described); break; }
+    }
+    for (const n of extras.notes?.[op.endpoint] ?? []) lines.push(`Team note (${n.date}, not in the Swagger file): ${n.note}`);
+    cards.push({ id: cards.length + 1, endpoint: op.endpoint, text: lines.join("\n") });
   }
   return cards;
 }

@@ -3,6 +3,7 @@
 //   And the response field "name" is "Rex"
 //   And the response matches the "Pet" schema                 (the schema in the Swagger file)
 //   And the response matches the schema file "pet.schema.json"  (a schema stored in schemas/)
+//   And every item in the response field "data" matches the schema file "product.schema.json"   (a list inside a field)
 // Field paths: "name", "category.name", "tags[0].name", "[0].id" (see src/utils/json-path.ts).
 import { expect } from "@playwright/test";
 import { Then } from "../../src/fixtures/index.ts";
@@ -68,6 +69,28 @@ Then("every item in the response list matches the schema file {string}", async (
   expect(Array.isArray(body), "the response is a list").toBe(true);
   const problems = body.flatMap((item: unknown, i: number) => schemaFileProblems(file, item).map((p) => `item ${i}: ${p}`));
   expect(problems, `items that don't match schemas/${file}`).toEqual([]);
+});
+
+// When the list is inside a field, like a page of results: { "data": [ ... ], "total": 6 }
+Then("the response field {string} is a list with at least {int} item(s)", async ({ ctx }, path: string, count: number) => {
+  const list = valueAt(ctx.response.body, path);
+  expect(Array.isArray(list), `field "${path}" is a list`).toBe(true);
+  expect((list as unknown[]).length, `items in "${path}"`).toBeGreaterThanOrEqual(count);
+});
+
+Then("the response field {string} has an item with {string} = {string}", async ({ ctx }, path: string, field: string, expected: string) => {
+  const list = valueAt(ctx.response.body, path);
+  expect(Array.isArray(list), `field "${path}" is a list`).toBe(true);
+  const want = ctx.fill(expected);
+  const found = (list as unknown[]).some((item) => asText(valueAt(item, field)) === want);
+  expect(found, `no item in "${path}" with ${field} = ${want}`).toBe(true);
+});
+
+Then("every item in the response field {string} matches the schema file {string}", async ({ ctx }, path: string, file: string) => {
+  const list = valueAt(ctx.response.body, path);
+  expect(Array.isArray(list), `field "${path}" is a list`).toBe(true);
+  const problems = (list as unknown[]).flatMap((item, i) => schemaFileProblems(file, item).map((p) => `item ${i}: ${p}`));
+  expect(problems, `items in "${path}" that don't match schemas/${file}`).toEqual([]);
 });
 
 Then("the response time is under {int} ms", async ({ ctx }, limit: number) => {

@@ -8,7 +8,8 @@ export async function withRetries(service: string, call: () => Promise<Response>
     try { data = JSON.parse(text); } catch { data = { error: { message: text.slice(0, 300) } }; }
     if (res.ok) return data;
     const message = data.error?.message ?? data.message ?? `HTTP ${res.status}`;
-    if (![429, 500, 502, 503].includes(res.status) || attempt === 4) {
+    const daily = /per ?day|PerDay/i.test(message);                  // a daily limit: waiting a minute won't help
+    if (![429, 500, 502, 503].includes(res.status) || attempt === 4 || daily) {
       throw Object.assign(new Error(`${service}: ${message}`), { status: res.status });
     }
     console.error(`(${service} is busy, trying again in ${attempt * 10} seconds...)`);

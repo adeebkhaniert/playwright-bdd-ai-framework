@@ -19,6 +19,7 @@
     "steps": "node agents/test-agent/list-steps.ts",
     "schemas": "node schemas/export-from-swagger.ts",
     "setup": "node agents/rag/setup.ts",
+    "changes": "node agents/changes/changes.ts",
     "ask": "node agents/chatbot/ask.ts",
     "chat": "node agents/chatbot/chat.ts",
     "check": "node agents/chatbot/check.ts",

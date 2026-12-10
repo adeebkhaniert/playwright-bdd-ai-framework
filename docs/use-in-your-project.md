@@ -63,8 +63,15 @@ AI_API_KEY=your-key-here
 AI_MODEL=gemini-3.5-flash-lite
 ```
 
-Any provider works: see [ai-agents.md](ai-agents.md). A test-agent run sends 20–40 requests to the AI, so check your
-plan's daily limit: a free tier can run out in the middle of a run (the agent then stops and prints what it did).
+Any provider works: see [ai-agents.md](ai-agents.md). With a Claude subscription and Claude Code installed, set
+`AI_PROVIDER=claude-code` (no key; `AI_MODEL=opus` or `sonnet`) and `EMBED_PROVIDER=gemini` with a Gemini key for the
+search. A test-agent run sends 20–40 requests to the AI, so check your plan's limits: a free tier can run out in the
+middle of a run (the agent then stops and prints what it did). For long journeys a stronger model makes a real
+difference: see "Which model for the test agent?" in [ai-agents.md](ai-agents.md).
+
+**Logins.** Passwords and tokens go in `.env` (or your CI's secret store), never in a test file. A test reads them
+with `{env:NAME}`, e.g. `{"email": "{env:ADMIN_EMAIL}", "password": "{env:ADMIN_PASSWORD}"}`. The agent's checks
+refuse a password written in a test, and its plan tells you which `.env` values to add.
 
 **Paths and the base URL.** Paths in steps are added to `baseURL`. If `baseURL` ends with part of the Swagger paths
 (say `/api/v1/`), leave that part out in steps: `/api/v1/Books/{id}` is written `"/Books/1"`.
@@ -94,20 +101,33 @@ npm run agent -- "POST /carts/{id}" "Corner cases: an unknown cart id, an unknow
 npm run agent -- "End-to-end: search a product, create a cart, add 2, change to 3, read it back, remove it, delete the cart, check it's gone"
 ```
 
-The agent searches your API docs, writes its plan, then shows you every file before saving it. Answer `y`, or `n` and a
-reason: it gets your reason and tries again. Read every line. Things to look for:
+The agent searches your API docs and shows you its plan: every scenario, where each expectation comes from, every
+file it will touch, and your task point by point with the step that proves each part. Read that last list: it's where
+a missing check shows up before any test exists. Say `y`, or `n` and what to change. Then it writes, runs and fixes its own work. Code checks every
+file it writes (a guessed status code, a list step on a page, a schema check that proves nothing, a late clean-up ...),
+and it can't finish until those checks pass and its tests pass. If the API does something else than its docs say, it
+writes the bug in `bugs.md` for you. At the end the code runs everything again and shows what really happened, and you
+say `y` to keep it.
 
-- an expectation that isn't on a card or in your task (a guessed status code, a field it saw once)
-- a check that proves nothing (a schema with no required fields, "the field exists" when you know its value)
-- a test that passes for the wrong reason (run it, then open the report and read what was really sent)
-- no clean-up right after something is created, on a shared server
-- dates, ids or facts it didn't see
+Still read the result before you commit (`git diff`): you know your API's business rules, the docs don't.
+Tell the agent your real limits in the task, like a colleague: "we have no admin account, so don't log in".
 
 ## 7. Run it all
 
 ```bash
 npm test
 ```
+
+## When your API changes
+
+```bash
+npm run setup                                           # reads the new Swagger file
+npm run changes                                         # what changed, and which tests and schemas it touches
+npm run agent -- "Update our tests for the API changes"
+```
+
+Or tell the agent about a change the Swagger file doesn't show yet:
+`npm run agent -- "POST /carts now needs the header X-Store-Id"`. It adds a team note to that card and updates the tests.
 
 ## When an area grows
 

@@ -115,6 +115,7 @@ The full walk-through, with a real second API: [docs/use-in-your-project.md](doc
 | `Given the request body is the data row` | send that row as the JSON body |
 | `When I send a POST request to "/pet"` | send it (any method, any path) |
 | `And afterwards, clean up with a DELETE request to "/pet/{petId}"` | delete it after the scenario, even if it fails |
+| `And afterwards, clean up with a DELETE request to "/products/{productId}" with the header "Authorization" set to "Bearer {token}"` | the same, for a delete that needs a login |
 | `Then the response status is 200` / `is one of "400, 422"` | the status |
 | `Then the response field "category.name" is "Dogs"` | a field (also `contains`, `exists`, `does not exist`) |
 | `Then the response is a list with at least 1 item` | a list |
@@ -140,6 +141,7 @@ Use them in step text, JSON bodies and data cells:
 | `{randomId}` | a new random number (stays a number in JSON) |
 | `{randomInt:11:999}` | a new random whole number in a range (for IDs that must be in a range) |
 | `{today}` | today's date, e.g. `2026-12-07` |
+| `{env:ADMIN_PASSWORD}` | a value from `.env` (or your CI secrets): logins, passwords and tokens never go in a test file |
 
 ### Tags
 
@@ -196,8 +198,10 @@ None of the tests need AI. These are extra tools. Copy `.env.example` to `.env` 
 | `npm run chat` | a conversation about your API |
 | `npm run check` | test the chatbot on your API with your own questions (`agents/chatbot/my-checks.json`) |
 | `npm run mcp` | the MCP server, for Copilot / Claude Code / Cursor |
-| `npm run agent -- "GET /pet/findByTags"` | the test agent: writes and runs a new feature for those endpoints, asks you before it writes |
+| `npm run agent -- "GET /pet/findByTags"` | the test agent: shows its plan, then writes, checks and runs a new feature; you approve the plan and the result |
 | `npm run agent -- "End-to-end: add a pet, order it, delete it"` | the same, for a journey or corner cases in plain English: it finds the endpoints in your API docs itself |
+| `npm run changes` | after the API changed: what changed, which scenarios use it, which stored schemas no longer match (no AI) |
+| `npm run agent -- "Update our tests for the API changes"` | the test agent explains the changes, plans, and updates the cards, schemas (with your yes) and tests |
 | `npm run triage` | the AI note about the last run's failures (the pipeline runs it after a failed run) |
 
 Which AI, the safety rules, and the MCP setup: [docs/ai-agents.md](docs/ai-agents.md).

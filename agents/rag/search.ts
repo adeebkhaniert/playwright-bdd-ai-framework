@@ -19,6 +19,7 @@ export function saveIndex(index: Index): string {
 }
 
 let cached: Index | undefined;
+export function forgetIndex(): void { cached = undefined; }     // after the index was built again
 export function loadIndex(): Index {
   if (cached) return cached;
   if (!existsSync(file())) throw new Error(`No index yet in ${config.dataDir}. Run "npm run setup" first.`);

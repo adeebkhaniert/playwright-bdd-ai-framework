@@ -4,6 +4,7 @@ import { config } from "./config.ts";
 import * as gemini from "./providers/gemini.ts";
 import * as openai from "./providers/openai.ts";
 import * as claude from "./providers/claude.ts";
+import * as claudeCode from "./providers/claude-code.ts";
 
 export { config, hasAi } from "./config.ts";
 
@@ -26,6 +27,7 @@ export async function ask(prompt: string): Promise<string> {
   if (ai.provider === "gemini") return gemini.ask(ai, prompt);
   if (ai.provider === "openai" || ai.provider === "ollama") return openai.ask(ai, prompt);
   if (ai.provider === "claude") return claude.ask(ai, prompt);
+  if (ai.provider === "claude-code") return claudeCode.ask(ai, prompt);
   noAi();
 }
 
@@ -35,6 +37,7 @@ export function toolChat(system: string, tools: Tool[]): ToolChat {
   if (ai.provider === "gemini") return gemini.toolChat(ai, system, tools);
   if (ai.provider === "openai" || ai.provider === "ollama") return openai.toolChat(ai, system, tools);
   if (ai.provider === "claude") return claude.toolChat(ai, system, tools);
+  if (ai.provider === "claude-code") return claudeCode.toolChat(ai, system, tools);
   noAi();
 }
 

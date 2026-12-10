@@ -4,8 +4,7 @@
 import { readFileSync, appendFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT, settings } from "../../framework.config.ts";
-import { loadSpec } from "../../src/utils/swagger.ts";
-import { makeCards } from "../rag/cards.ts";
+import { projectCards, projectSpec } from "../rag/project-cards.ts";
 
 const REPORT = join(ROOT, "reports/results.json");      // written by the json reporter in playwright.config.ts
 if (!existsSync(REPORT)) { console.log("No reports/results.json, so the tests didn't get far enough. Nothing to read."); process.exit(0); }
@@ -56,7 +55,7 @@ if (failures.length === 0) { console.log("No unexpected failures. Nothing to tri
 
 // ---------------------------------------------------------------- 2. The question
 // The cards come from your Swagger file, the same ones the chatbot and the test agent use.
-const cards = makeCards(await loadSpec(settings.spec, settings.specHeader)).map((c) => c.text).join("\n\n");
+const cards = projectCards(await projectSpec()).map((c) => c.text).join("\n\n");
 const bugs = existsSync(join(ROOT, "bugs.md")) ? readFileSync(join(ROOT, "bugs.md"), "utf8") : "(no bugs.md)";
 const prompt = `You help a tester read failing API tests from a test run. You can't run or change anything: you only write a note for a human.
 The tests are Cucumber scenarios (Given/When/Then). A scenario is OUR TEST: it can be wrong.

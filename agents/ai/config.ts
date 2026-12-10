@@ -3,8 +3,8 @@
 import { join } from "node:path";
 import { ROOT, settings } from "../../framework.config.ts";
 
-export type Provider = "gemini" | "openai" | "ollama" | "claude" | "none";
-const PROVIDERS = ["gemini", "openai", "ollama", "claude", "none"];
+export type Provider = "gemini" | "openai" | "ollama" | "claude" | "claude-code" | "none";
+const PROVIDERS = ["gemini", "openai", "ollama", "claude", "claude-code", "none"];
 
 function env(name: string, fallback = ""): string {
   return (process.env[name] ?? "").trim() || fallback;
@@ -19,7 +19,7 @@ function provider(name: string, value: string): Provider {
 
 const chatProvider = provider("AI_PROVIDER", env("AI_PROVIDER", "gemini"));
 // Claude has no embedding model of its own, so it needs another provider for search (or "none" = keyword search).
-const embedProvider = provider("EMBED_PROVIDER", env("EMBED_PROVIDER", chatProvider === "claude" ? "" : chatProvider) || "none");
+const embedProvider = provider("EMBED_PROVIDER", env("EMBED_PROVIDER", chatProvider.startsWith("claude") ? "" : chatProvider) || "none");
 const sameProvider = embedProvider === chatProvider;
 
 export const config = {
@@ -48,5 +48,5 @@ export type AiSettings = typeof config.chat;
 export function hasAi(): boolean {
   const { provider, key } = config.chat;
   if (provider === "none") return false;
-  return provider === "ollama" || provider === "claude" || !!key;   // ollama needs no key; claude can use "ant auth login"
+  return provider === "ollama" || provider.startsWith("claude") || !!key;   // ollama needs no key; claude can use "ant auth login", claude-code your Claude sign-in
 }
