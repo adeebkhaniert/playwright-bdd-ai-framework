@@ -17,7 +17,8 @@ You need **Node.js 22.18 or newer**.
 
 ```bash
 npm ci
-npm test                  # no setup needed for the example API; .env is only for your own API and the AI                  # bddgen turns the .feature files into tests, then Playwright runs them
+npm test                  # bddgen turns the .feature files into tests, then Playwright runs them
+                          # no setup needed for the example API; .env is only for your own API and the AI
 npm run report            # open the HTML report
 ```
 
@@ -210,9 +211,16 @@ Which AI, the safety rules, and the MCP setup: [docs/ai-agents.md](docs/ai-agent
 
 ## The pipeline
 
-`.github/workflows/tests.yml` runs the tests on every push to `main`, every pull request, every night, and by hand.
+`.github/workflows/tests.yml` runs the tests on every push to `main`, every pull request, and by hand. A nightly run is
+built in too; it is paused for now (see below), and you turn it back on by removing the `#` in front of `schedule:` and `cron:`.
 After each run: a summary table on the run page, the reports as a downloadable artifact, and (only after a failure,
 only with the `AI_API_KEY` secret) the AI triage note. See [docs/run-in-ci.md](docs/run-in-ci.md).
+
+**If a test fails that you didn't touch:** the example tests call the public Petstore demo server, which anyone can
+change and which sometimes breaks. In December 2026 its user endpoints answered 500 (for example, reading a user that
+doesn't exist gave 500 instead of 404, and creating a user gave 500), so the `@user` scenarios fail. That is the
+server, not your setup: check with `curl -i https://petstore3.swagger.io/api/v3/user/nobody-here`. That's also why the
+nightly run is paused. On your own API, turn it back on.
 
 ---
 

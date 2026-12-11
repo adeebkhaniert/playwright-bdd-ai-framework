@@ -6,8 +6,9 @@ on:
   push:
     branches: [main]          # every change that lands on main
   pull_request:               # every pull request, before it's merged
-  schedule:
-    - cron: "30 2 * * *"      # every night at 02:30 UTC: the API can change even when our code doesn't
+  # Nightly run, paused while the public Petstore demo server answers 500 (see README). Remove the # to turn it back on.
+  # schedule:
+  #   - cron: "30 2 * * *"      # every night at 02:30 UTC: the API can change even when our code doesn't
   workflow_dispatch:          # a "Run workflow" button, to start it by hand
 
 permissions:
