@@ -7,6 +7,12 @@ so you change one place when something changes.
 
 It tests the public [Swagger Petstore](https://petstore3.swagger.io) as an example. Point it at your own API in a few minutes.
 
+**Watch it work:** [episode 7 on YouTube](https://youtu.be/7p9BfelXhEo) plugs it into a new API, and the agent writes
+three tests that pass on the first run, keeps up when the API changes overnight, and finds a real bug in the docs.
+The other six episodes, which build the pieces step by step, are in [the playlist](https://www.youtube.com/playlist?list=PLFE5aZlshbQI).
+
+![The test agent in a real run from episode 7: it plans from the API docs, you approve, it writes the feature file, the code checks it and runs it, and the code reports what really happened](docs/agent-demo.gif)
+
 > UI tests are not part of this framework. They'll come in a separate series.
 
 ---
@@ -217,8 +223,8 @@ After each run: a summary table on the run page, the reports as a downloadable a
 only with the `AI_API_KEY` secret) the AI triage note. See [docs/run-in-ci.md](docs/run-in-ci.md).
 
 **If a test fails that you didn't touch:** the example tests call the public Petstore demo server, which anyone can
-change and which sometimes breaks. In December 2026 its user endpoints answered 500 (for example, reading a user that
-doesn't exist gave 500 instead of 404, and creating a user gave 500), so the `@user` scenarios fail. That is the
+change and which sometimes breaks. In December 2026 some of its endpoints answered 500 for days at a time (the user endpoints,
+`GET /pet/findByTags`, `GET /store/inventory`), so the scenarios for those endpoints fail. That is the
 server, not your setup: check with `curl -i https://petstore3.swagger.io/api/v3/user/nobody-here`. That's also why the
 nightly run is paused. On your own API, turn it back on.
 
