@@ -5,6 +5,7 @@ name: API tests
 on:
   push:
     branches: [main]          # every change that lands on main
+    paths-ignore: ["**.md", "**.gif", "**.png"]   # a change to the docs only doesn't need the API tests
   pull_request:               # every pull request, before it's merged
   # Nightly run, paused while the public Petstore demo server answers 500 (see README). Remove the # to turn it back on.
   # schedule:
